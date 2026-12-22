@@ -1,6 +1,8 @@
-# kcal: a self-hosted calorie and macro tracker
+<p align="center"><img src="app/static/icon.svg" width="80" height="80" alt="The kcal icon"></p>
 
-A small calorie tracker for one person, made for the phone. It keeps a log of your food, calories, macros (protein, fat and carbs) and weight on your own server.
+<h1 align="center">kcal: a self-hosted calorie and macro tracker</h1>
+
+<p align="center">A small calorie tracker for one person, made for the phone. It keeps a log of your food, calories, macros (protein, fat and carbs) and weight on your own server.</p>
 
 <p align="center">
   <picture>
