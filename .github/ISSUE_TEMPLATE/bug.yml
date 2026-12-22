@@ -1,0 +1,55 @@
+# GitHub hides a form with a mistake in it. After a change, open this file on your branch on
+# github.com: it shows the form, or what is wrong with it. The rules:
+# https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms
+name: Bug report
+description: Something in kcal doesn't work, or a number is wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report! Everyone can read it, so please leave out your password, your API key and anything from your food log that you want to keep private.
+
+        **Is it a security problem?** Then please don't write it here. [Report it in private](https://github.com/astijusar/kcal/security/advisories/new) instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Say what you tapped or typed, step by step.
+      placeholder: "For example: I tapped +, then Food, and picked Bananas. I typed 120 as the amount and tapped Add. The day still shows 0 kcal. I expected 107."
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version of kcal
+      description: Open Goal and scroll down to About. If kcal doesn't open, write that here.
+      placeholder: "For example: 1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and browser
+      description: If you opened kcal from your home screen, say that too.
+      placeholder: "For example: Pixel 8, Chrome, home screen"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run kcal?
+      options:
+        - Docker Compose
+        - Python, without Docker
+        - Another way
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshot or server log
+      description: Only if it helps. If kcal doesn't start or open, `docker compose logs` often says why. Look before you post. A screenshot can show your food and weight, and the server log can show IP addresses and your domain.
