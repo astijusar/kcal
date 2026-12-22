@@ -232,6 +232,9 @@ main {
 .macro-sum.off { color: var(--over); }
 .note { margin: 0; font-size: 13px; color: var(--muted); }
 .error { color: var(--danger); text-align: center; margin: 36px 16px 12px; }
+.units { margin-top: 14px; }
+.units h2 { margin: 0 0 10px; font-size: 17px; }
+.units .note { margin-top: 10px; }
 .about { margin: 28px 4px 0; font-size: 13px; color: var(--muted); }
 .about h2 { margin: 0 0 6px; font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
 .about p { margin: 0 0 6px; }
@@ -303,6 +306,7 @@ main {
 .basis-field { margin-top: 12px; }
 .seg { display: flex; gap: 3px; padding: 3px; min-height: 50px; border-radius: 12px; background: var(--track); }
 .seg button { flex: 1; padding: 0 8px; border-radius: 9px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.seg small { display: block; font-size: 12px; font-weight: 500; }
 .seg button[aria-checked="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
 .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
 .preview { margin: -2px 2px 12px; font-size: 14px; color: var(--muted); }

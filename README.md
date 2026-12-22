@@ -20,7 +20,7 @@ What it is not:
 
 - It is not written by hand. AI wrote the code, and [a section below](#how-ai-was-used) says how.
 - It is for one person. For a second person, [run a second container](#a-second-person).
-- Body weight is in kilograms only. The page is in English only.
+- The page is in English only.
 - There is no app in an app store. kcal is a web page that you can put on your home screen, and it needs a connection to your server.
 - The camera can't scan barcodes on an iPhone yet, because Safari has its barcode reader switched off. Typing the number under the barcode works. On Android, use Chrome.
 
@@ -239,7 +239,7 @@ This replaces the whole log. kcal first keeps a copy of the current one next to 
 **Logging**
 
 - An entry has a name, calories, protein, fat and carbs, and an amount if you like. You can log to any day, and edit or delete later. Deleting has an undo.
-- Amounts are in g or ml, or in pieces, teaspoons, tablespoons, cups, slices or servings.
+- Amounts are in g or ml, or in pieces, teaspoons, tablespoons, cups, slices or servings. With imperial units, also in ounces and fluid ounces (the American ones).
 - Type the values for the whole portion, or per 100 g as on a label, or per piece. The page works out the total as you type. `12,5` and `12.5` both work.
 - Every entry keeps its own numbers. Changing a food later never changes a past day.
 - The search ignores capitals and accents: "creme" finds "Crème". A food you logged before comes back with its last values and scales to a new amount.
@@ -256,6 +256,7 @@ This replaces the whole log. kcal first keeps a copy of the current one next to 
 
 - Set a daily goal for calories, and if you like for protein, fat and carbs. A new goal starts today. Past days keep the goal they had, and days before your first goal show that one.
 - History shows each week with its average per day. It leaves out today and days with nothing logged.
+- Pick metric (kg, g, ml) or imperial units (lb, oz, fl oz) on the Goal page, under your goal. The choice counts on all your devices, and you can switch at any time: weights are converted, and entries keep the unit you logged them in. Protein, fat and carbs are always in grams, as on labels.
 - Log your weight once a day. The chart shows the last 90 days, a trend line (the average of 7 days, which smooths out daily ups and downs) and the change per week.
 - With a goal weight, the chart shows about when you would reach it at the pace of the last 4 weeks.
 
