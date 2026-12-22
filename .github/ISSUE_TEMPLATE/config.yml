@@ -1,0 +1,6 @@
+# The page behind "New issue". Blank issues stay on for ideas and questions.
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/astijusar/kcal/security/advisories/new
+    about: Please report it here, in private, and not in a public issue.
