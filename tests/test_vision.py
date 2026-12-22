@@ -304,7 +304,8 @@ class VisionTest(unittest.TestCase):
         vision.KEY = ""
         self.assertFalse(self.req("GET", "/api/config")[1]["photos"])
         self.assertEqual(self.photo("label", 503)["error"],
-                         "photo reading isn't set up; it needs ANTHROPIC_API_KEY on the kcal server")
+                         "photo reading isn't set up; it needs ANTHROPIC_API_KEY or "
+                         "LOCAL_VISION_URL on the kcal server")
 
     def test_vision_url_wins(self):
         import fake_vision

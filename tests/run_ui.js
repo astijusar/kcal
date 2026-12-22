@@ -1,6 +1,6 @@
 // Runs the browser tests (tests/ui_*.js), each against its own throwaway kcal with an empty log,
-// a fake Open Food Facts and a fake Claude, all on free local ports. Suites run side by side, as
-// many at once as there are cores; everything started here is stopped and deleted at the end.
+// a fake Open Food Facts and a fake Claude or Ollama, all on free local ports. Suites run side by
+// side, as many at once as there are cores; everything started here is stopped and deleted at the end.
 //   cd tests && npm ci && npx playwright install chromium     (once)
 //   npm test                 every suite
 //   npm test -- ui_day       only the named ones
@@ -15,7 +15,8 @@ const fs = require('fs'), net = require('net'), os = require('os'), path = requi
 // What a suite's server gets besides the usual.
 const SETTINGS = { ui_login: { KCAL_PASSWORD: 'test-password' } };
 const NOT_TESTS = ['screenshots', 'clip']; // only run by name
-const FAKES = suite => suite === 'ui_no_photos' ? ['fake_off.py'] : ['fake_off.py', 'fake_claude.py'];
+const PHOTO_FAKE = { ui_no_photos: [], ui_local_photos: ['fake_local.py'] };
+const FAKES = suite => ['fake_off.py', ...(PHOTO_FAKE[suite] || ['fake_claude.py'])];
 const TIMEOUT = 5 * 60e3; // one suite
 const PYTHON = process.env.PYTHON || 'python3';
 const APP = path.join(__dirname, '..', 'app', 'server.py');

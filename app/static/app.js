@@ -127,7 +127,7 @@ async function api(method, path, body) {
 }
 
 // What the server offers (GET /api/config), loaded before the first view.
-let config = { version: '', repo: '', login: false, signed_in: true, photos: false, units: 'metric' };
+let config = { version: '', repo: '', login: false, signed_in: true, photos: false, photos_local: false, units: 'metric' };
 async function loadConfig() {
   try { config = await api('GET', 'config'); } catch { /* route() shows that the server is away */ }
 }
@@ -426,6 +426,9 @@ function openSheetUI(day, spec) {
   $('#sheet-day').textContent = dayLabel(day) === 'Today' ? `Today, ${fullDate(day)}` : dayLabel(day);
   $('#f-scan').hidden = !!entry;
   $('#f-photo-btn').hidden = !!entry || !config.photos;
+  if (config.photos_local) { // the texts that name Claude, for a model of your own
+    for (const el of sheet.querySelectorAll('[data-local]')) el.textContent = el.dataset.local;
+  }
   showPhotoPanel(null);
   listUnits();
   if (entry) { fillForm(entry, false); findWeights(entry); }
@@ -1115,7 +1118,7 @@ function showPhotoPanel(which) {
   $('#f-meal-shoot').textContent = again ? 'New photo' : 'Take photo';
 }
 
-// The Food name as the user typed it, for Claude; not the name an earlier estimate filled in.
+// The Food name as the user typed it, for the model; not the name an earlier estimate filled in.
 function typedName() {
   const name = fName.value.trim();
   return name && name !== sheetState.mealName ? name : '';
@@ -1226,7 +1229,7 @@ async function readPhoto(kind, source) {
   const seq = ++photoSeq;
   clearErrors();
   $('#f-photo-btn').disabled = true;
-  renderChip(kind === 'label' ? 'Reading the label…' : 'Estimating the meal… about 10 seconds');
+  renderChip(kind === 'label' ? 'Reading the label…' : `Estimating the meal…${config.photos_local ? '' : ' about 10 seconds'}`);
   try {
     const image = typeof source === 'string' ? source : await shrinkPhoto(source);
     if (seq !== photoSeq || !sheetState) return;

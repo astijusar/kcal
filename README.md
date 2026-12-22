@@ -16,8 +16,8 @@ What you get:
 
 - **Logging takes a few taps.** Pick a food you logged before, search about 7,400 common foods that come with kcal, scan a barcode, or copy yesterday's lunch.
 - **You see where it is going.** Averages for each week against your goal, and a weight chart with a trend line.
-- **Photos, if you want them.** Take a picture of a nutrition label or a meal, and Claude (an AI model made by Anthropic) fills in the numbers. This is off until you add an API key, and each photo costs a little.
-- **It is small, and the data is yours.** One container that uses about 20 MB of memory, and one database file. No account, no ads, no tracking. kcal contacts only two other services: Open Food Facts, for a barcode it hasn't seen, and Anthropic, for photos.
+- **Photos, if you want them.** Take a picture of a nutrition label or a meal, and Claude (an AI model made by Anthropic) fills in the numbers. This is off until you add an API key, and each photo costs a little. [A model on your own computer](#with-your-own-model) can do it instead.
+- **It is small, and the data is yours.** One container that uses about 20 MB of memory, and one database file. No account, no ads, no tracking. kcal contacts only two other services: Open Food Facts, for a barcode it hasn't seen, and Anthropic, for photos, unless your own model reads them.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/day-dark.webp"><img src="docs/day-light.webp" width="24%" alt="A day: 875 of 1,900 kcal eaten, protein, fat and carbs, the weight, and five foods"></picture>
@@ -149,8 +149,9 @@ Put these in `.env`, one per line, with the value in single quotes. Then run `do
 | Setting | Default | What it does |
 |---|---|---|
 | `KCAL_PASSWORD` | none, you must choose | The password. `KCAL_PASSWORD=` with nothing after it means no login: everyone who can reach kcal can read and change your log, and use your Anthropic credit if you set a key. |
-| `ANTHROPIC_API_KEY` | empty | A key that switches on [photo reading](#photos). Without it, the page has no photo button. |
-| `VISION_MODEL` | `claude-opus-5-6` | The Claude model that reads photos. `claude-haiku-5-5` is much cheaper. |
+| `ANTHROPIC_API_KEY` | empty | A key that switches on [photo reading](#photos). Without it or your own model, the page has no photo button. |
+| `LOCAL_VISION_URL` | empty | The address of [your own model](#with-your-own-model), such as `http://ollama:11434`. It then reads the photos instead of Claude, even if a key is set. |
+| `VISION_MODEL` | `claude-opus-5-6` | The Claude model that reads photos. `claude-haiku-5-5` is much cheaper. With `LOCAL_VISION_URL`, the name of your own model, which has no default. |
 | `OFF_LANG` | `en` | The language of scanned products' names, where Open Food Facts has one. Two letters, such as `de`. |
 | `ALLOW_HOSTS` | see [Staying safe](#staying-safe) | The names kcal answers to, with commas between them, such as `kcal.example.com`. |
 | `ALLOW_NETS` | private networks and Tailscale | The network addresses kcal answers, with commas between them. |
@@ -163,7 +164,7 @@ You will rarely need the rest. The compose file doesn't pass them on, so add the
 |---|---|---|
 | `BIND`, `PORT` | `::` (every address), `8091` | Where kcal listens. Useful without Docker. |
 | `DB_PATH` | `/data/kcal.db` | The database file. |
-| `VISION_EFFORT` | `medium` | How much Claude thinks about a photo: `low`, `medium` or `high`. `none` is for older models without this setting, such as `claude-haiku-4-5`. |
+| `VISION_EFFORT` | `medium` | How much Claude thinks about a photo: `low`, `medium` or `high`. `none` is for older models without this setting, such as `claude-haiku-4-5`. With your own model the default is `none`: it answers without thinking first. |
 | `VISION_URL` | empty | Your own service that reads photos instead of Claude. [app/server.py](app/server.py) describes the format. |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Another address for the Claude API, such as a gateway of yours. |
 | `OFF_URL` | Open Food Facts | Another product database with the same format. `{code}` stands for the barcode. |
@@ -176,12 +177,12 @@ Each person needs their own https address: a second name in your proxy, or a sec
 
 ## Photos
 
-With an API key, a camera button appears next to the barcode button.
+With an API key or [your own model](#with-your-own-model), a camera button appears next to the barcode button.
 
 - **Nutrition label:** Claude reads the values per 100 g and the serving size. Check the numbers before you add them.
 - **Meal:** Claude lists the parts it sees with their weights and adds up the calories, protein, fat and carbs. This is a rough estimate and can easily be 20 to 30% off. It gets better when you say what a photo can't show: "2 eggs fried in butter, I ate half". If the result looks wrong, tap **Tell Claude more** and it tries again with the same photo.
 
-To switch it on:
+To switch it on with Claude:
 
 1. Sign in at [platform.claude.com](https://platform.claude.com), add some credit and make an API key. A paid plan for the Claude app doesn't cover this.
 2. Set a [monthly spend limit](https://platform.claude.com/spending/spend-limits) there, so that a mistake or a stolen key can't cost much.
@@ -194,6 +195,59 @@ To switch it on:
 **What it costs.** These are estimates from the size of a request, not measured bills. With the default model, `claude-opus-5-6`, a label costs about 2 US cents and a meal about 3. With `claude-haiku-5-5`, either costs less than a tenth of a cent.
 
 **Where photos go.** The photo, the food name and what you write about a meal go to Anthropic. kcal keeps no photos. Anthropic has [its own rules](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) for how long it keeps data. The default model needs an account with 30-day data retention. A normal account has that. If yours has zero data retention, use `claude-haiku-5-5`.
+
+### With your own model
+
+An AI model on your own computer can read the photos instead. Then they don't go to Anthropic, and there is nothing to pay per photo. You need a program that runs the model, such as [Ollama](https://ollama.com), and a good graphics card. The model below, `qwen3.5:9b`, takes about 7.5 GB of the card's memory, so 8 GB is tight and 10 GB or more is better.
+
+> [!IMPORTANT]
+> **Test your model yourself before you rely on it.** Models differ a lot, and a wrong number looks just like a right one. Photograph about ten labels from your kitchen and compare every number with the packet. For meals, try a few that you weighed. kcal adds a note when a label's calories don't match its protein, fat and carbs, but that finds only some of the mistakes.
+
+In a small test with 16 labels, `qwen3.5:9b` got every number right on 14 of them and `qwen3.5:4b` on 11. The smaller one once read 3.7 g of protein instead of 36. Claude Opus 5.5 got all 16 right. With 16 weighed meals, all three were about 30% off on average. This test is too small to promise anything for your photos.
+
+To set it up with Ollama in Docker:
+
+1. Next to `docker-compose.yml`, make a file named `docker-compose.override.yml` with this in it. Docker Compose adds it to the other file by itself.
+
+   ```yaml
+   services:
+     kcal:
+       environment:
+         LOCAL_VISION_URL: "http://ollama:11434"
+         VISION_MODEL: "qwen3.5:9b"
+
+     ollama:
+       image: ollama/ollama
+       restart: unless-stopped
+       volumes:
+         - ollama:/root/.ollama
+       # No "ports:" here: Ollama has no password, and kcal reaches it without them.
+       # NVIDIA; needs the NVIDIA Container Toolkit, and Compose 2.30 or newer:
+       gpus: all
+       # AMD: use the image ollama/ollama:rocm, and instead of the "gpus" line:
+       # devices: [/dev/kfd, /dev/dri]
+
+   volumes:
+     ollama:
+   ```
+
+2. Start it and download the model:
+
+   ```bash
+   docker compose up -d
+   docker compose exec ollama ollama pull qwen3.5:9b
+   ```
+
+3. Test it, as described above. To try another model, download it, change `VISION_MODEL` and run `docker compose up -d` again. The model must be able to see images.
+
+Good to know:
+
+- **Ollama on another computer:** use its address, such as `http://192.168.1.20:11434`, and leave out the `ollama` and `volumes` parts above. Ollama must [listen on the network](https://docs.ollama.com/faq), and then everyone in that network can use it. `localhost` doesn't work, because inside Docker it means the kcal container itself.
+- **On a Mac,** Docker can't use the graphics chip. Install the Ollama app instead and use `http://host.docker.internal:11434`.
+- **Speed:** on a 16 GB graphics card, a photo took about 4 seconds, and a few more when the model wasn't loaded yet. Without a graphics card it can take minutes, and kcal gives up after almost 3.
+- **In `.env`:** the two settings can also go there, if your `docker-compose.yml` has a line for `LOCAL_VISION_URL`. The one from version 1.0 doesn't.
+- **Where photos go:** to the address you set, and nowhere else. If you want them to stay at home, don't pick one of Ollama's `cloud` models, because those run on Ollama's servers.
+- **Other programs:** llama.cpp and others have the same kind of API (OpenAI's chat completions with a JSON schema), but only Ollama is tested, with version 0.40.25. Use at least 0.31.2, because older ones could ignore the form of the answer that kcal asks for.
 
 ## Staying safe
 
@@ -294,7 +348,7 @@ If you read the code and find something wrong, please [open an issue](https://gi
 
 - `app/server.py` is the whole server: Python's standard library and SQLite, with no other packages. The API is described at the top of the file.
 - `app/static/` is the page: plain HTML, CSS and JavaScript, with no build step.
-- `app/vision.py` sends photos to Claude. `app/backup.py` saves and restores.
+- `app/vision.py` sends photos to Claude, and `app/local_vision.py` to a model of your own. `app/backup.py` saves and restores.
 
 **Without Docker** you need Python 3.10 or newer:
 

@@ -1,6 +1,6 @@
 """Reads a nutrition label, or estimates a meal, from a photo: one call to the Claude API per photo.
 
-Switched on by an API key. Settings (environment):
+Switched on by an API key. (For a model of your own, see local_vision.py.) Settings (environment):
   ANTHROPIC_API_KEY    a key from https://platform.claude.com, for one workspace; no key, no photos
   VISION_MODEL         default claude-opus-5-6; claude-haiku-5-5 is much cheaper. Any Claude model
                        with image input and structured outputs works
@@ -144,12 +144,7 @@ def ask(kind, image, hint="", details=""):
     if not (KEY.isascii() and KEY.isprintable() and " " not in KEY):
         # http.client would refuse it with an error that quotes the key
         raise VisionError(502, "ANTHROPIC_API_KEY has characters no key has; copy it again")
-    try:
-        size = len(base64.b64decode(image, validate=True))
-    except (binascii.Error, ValueError):
-        raise VisionError(400, "the image is not valid base64") from None
-    if not 0 < size <= MAX_IMAGE:
-        raise VisionError(400, "the image is empty or too large")
+    size = image_size(image)
     if not RUNS.acquire(timeout=TIMEOUT):
         raise VisionError(503, "other photos are still being read; try again in a minute")
     started, outcome = time.monotonic(), "failed"
@@ -167,20 +162,35 @@ def ask(kind, image, hint="", details=""):
         log(f"photo ({kind}, {size // 1024} KB, {MODEL}): {time.monotonic() - started:.1f} s, {outcome}")
 
 
-def request_body(kind, image, hint, details):
-    spec = KINDS[kind]
-    text = spec["prompt"]
+def image_size(image):
+    """The bytes in a base64 image, or VisionError."""
+    try:
+        size = len(base64.b64decode(image, validate=True))
+    except (binascii.Error, ValueError):
+        raise VisionError(400, "the image is not valid base64") from None
+    if not 0 < size <= MAX_IMAGE:
+        raise VisionError(400, "the image is empty or too large")
+    return size
+
+
+def user_text(kind, hint, details):
+    text = KINDS[kind]["prompt"]
     if hint:
         text += f"\nThe user describes it as: {hint}"
     if details:
         text += f"\nThe user adds: {details}"
+    return text
+
+
+def request_body(kind, image, hint, details):
+    spec = KINDS[kind]
     return {
         "model": MODEL,
         "max_tokens": MAX_TOKENS,
         "system": spec["system"],
         "messages": [{"role": "user", "content": [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image}},
-            {"type": "text", "text": text},
+            {"type": "text", "text": user_text(kind, hint, details)},
         ]}],
         "output_config": {
             "format": {"type": "json_schema", "schema": spec["schema"]},
@@ -287,11 +297,11 @@ def read_reply(reply):
     raise VisionError(502, "Claude's answer wasn't usable; try again")
 
 
-def main(args):
+def main(args, ask=ask, problem="" if KEY else "set ANTHROPIC_API_KEY first"):
     if len(args) != 2 or args[0] not in KINDS:
-        return "usage: python3 vision.py label|meal photo.jpg"
-    if not KEY:
-        return "set ANTHROPIC_API_KEY first"
+        return f"usage: python3 {os.path.basename(sys.argv[0])} label|meal photo.jpg"
+    if problem:
+        return problem
     with open(args[1], "rb") as f:
         image = base64.b64encode(f.read()).decode()
     try:

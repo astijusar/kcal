@@ -884,7 +884,8 @@ class ApiTest(unittest.TestCase):
         status, data, _ = self.req("GET", "/api/config")
         self.assertEqual((status, data), (200, {
             "version": server.VERSION, "repo": server.REPO_URL, "login": False,
-            "signed_in": True, "photos": True, "units": "metric"}))
+            "signed_in": True, "photos": True, "photos_local": False,
+            "units": "metric"}))
         saved = server.VISION_URL
         try:
             server.VISION_URL = ""

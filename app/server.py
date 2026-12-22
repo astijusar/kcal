@@ -27,7 +27,8 @@ Dates are YYYY-MM-DD in the phone's local time; the server never decides what "t
                                 assumptions}. hint = the Food name typed; details (meals only, up
                                 to 500 characters) = what you tell Claude about the meal: size,
                                 weights, ingredients, how much you ate. Read by Claude (vision.py),
-                                or by the service at VISION_URL; nothing is stored
+                                by a model of your own (local_vision.py) or by the service at
+                                VISION_URL; nothing is stored
   POST   /api/entries/copy      {day, ids}: copies of those entries (any days) logged on day, in
                                 their original order -> {entries} (201); all or nothing
   GET    /api/history?before=<date>&limit=<n>   {days: per-day totals + goal, more}, newest first
@@ -40,10 +41,12 @@ Dates are YYYY-MM-DD in the phone's local time; the server never decides what "t
   GET    /api/goal?day=<date>   {goal}: the goal in effect that day, or null
   PUT    /api/goal              {from, kcal, protein, fat, carbs, weight} -> {goal}: the goal from
                                 that date on; weight = a goal weight in kg, or null/blank for none
-  GET    /api/config            {version, repo, login, signed_in, photos, units}: what the page needs
-                                to know before anything else. login = a password is set; photos =
-                                photo reading is set up (the page hides the photo button without
-                                it); units = "metric" or "imperial", or null while signed out
+  GET    /api/config            {version, repo, login, signed_in, photos, photos_local, units}: what
+                                the page needs to know before anything else. login = a password is
+                                set; photos = photo reading is set up (the page hides the photo
+                                button without it); photos_local = by a model of your own, so the
+                                page doesn't say Claude; units = "metric" or "imperial", or null
+                                while signed out
   PUT    /api/settings          {units} -> {units}: which units the page shows and asks for.
                                 It changes nothing stored: weights here are always in kg
   POST   /api/login             {password} -> {signed_in: true} and a session cookie
@@ -113,6 +116,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import local_vision
 import vision
 
 VERSION = "1.0.0"
@@ -222,8 +226,9 @@ if not re.fullmatch(r"[a-z]{2}", OFF_LANG):
     sys.exit(f"kcal: OFF_LANG must be a two-letter language code like en or fr, not {OFF_LANG!r}")
 OFF_AGENT = f"kcal/{VERSION} (+{REPO_URL})"
 OFF_TIMEOUT = 8
-# Photos go to the Claude API when ANTHROPIC_API_KEY is set (vision.py). VISION_URL is an advanced
-# option that wins over it: photos go to an HTTP service of your own instead, as
+# Photos go to the Claude API when ANTHROPIC_API_KEY is set (vision.py), or to a model of your own
+# when LOCAL_VISION_URL is, even with a key (local_vision.py). VISION_URL is an advanced option that
+# wins over both: photos go to an HTTP service of your own instead, as
 #   POST {VISION_URL}/label or /meal, JSON {image, media_type, hint, details}
 #     image = base64, media_type = "image/jpeg", hint = the Food name typed, details = what the user
 #     says about a meal; hint and details may be ""
@@ -1266,15 +1271,20 @@ def details_text(value, most=DETAILS_MAX):
     return "; ".join(filter(None, map(clean_text, value.splitlines())))[:most]
 
 
+def photos_local():
+    return bool(local_vision.URL and not VISION_URL)
+
+
 def photos_on():
-    return bool(VISION_URL or vision.KEY)
+    return bool(VISION_URL or local_vision.URL or vision.KEY)
 
 
 def photo(body):
     """Have a photo read and check what comes back: numbers within the usual limits, meal totals
     that add up. Raises ApiError when the photo couldn't be read at all."""
     if not photos_on():
-        raise ApiError(503, "photo reading isn't set up; it needs ANTHROPIC_API_KEY on the kcal server")
+        raise ApiError(503, "photo reading isn't set up; it needs ANTHROPIC_API_KEY or LOCAL_VISION_URL "
+                       "on the kcal server")
     kind = body.get("kind")
     if kind not in ("label", "meal"):
         raise ApiError(400, "kind must be label or meal")
@@ -1283,13 +1293,19 @@ def photo(body):
         raise ApiError(400, "image is required")
     hint = short_text(body.get("hint"), 200)
     details = details_text(body.get("details")) if kind == "meal" else ""
+    ask = ask_service if VISION_URL else local_vision.ask if photos_local() else vision.ask
     try:
-        answer = (ask_service if VISION_URL else vision.ask)(kind, image, hint, details)
+        answer = ask(kind, image, hint, details)
     except vision.VisionError as e:
         raise ApiError(e.code, f"couldn't read the photo: {e}") from None
     if not isinstance(answer, dict):
         answer = {}
-    return photo_label(answer) if kind == "label" else photo_meal(answer)
+    if kind == "meal":
+        return photo_meal(answer)
+    label = photo_label(answer)
+    if photos_local() and label["readable"]:
+        label["note"] = f"{label['note']} {local_vision.doubt(label['per'])}".strip()
+    return label
 
 
 def ask_service(kind, image, hint, details):
@@ -1476,6 +1492,7 @@ def api(conn, method, path, query, body, session=True):
         if method == "GET":
             return 200, {"version": VERSION, "repo": REPO_URL, "login": bool(PASSWORD),
                          "signed_in": session, "photos": photos_on(),
+                         "photos_local": photos_local(),
                          "units": load_units(conn) if session else None}
     elif path == "/api/settings":
         if method == "PUT":
@@ -2039,7 +2056,7 @@ def main():
     if PASSWORD == PASSWORD_EXAMPLE:
         sys.exit(f"kcal: replace {PASSWORD_EXAMPLE!r} in KCAL_PASSWORD with a password of your own "
                  "(with Docker: in the file .env, then docker compose up -d).")
-    if problem := data_problem():
+    if problem := (photos_local() and local_vision.problem()) or data_problem():
         sys.exit(f"kcal: {problem}.")
     init_db()
     load_usda()
@@ -2052,6 +2069,9 @@ def main():
         f"host names: {', '.join(sorted(HOSTS)) or ('any' if PASSWORD else 'local ones')}",
         flush=True,
     )
+    if photos_local():
+        print(f"kcal: photos are read by {local_vision.MODEL} at {local_vision.URL}. Models differ a "
+              "lot in how well they read, so test it on photos whose numbers you know.", flush=True)
     if not PASSWORD:
         print("kcal: no password is set, so anyone who can reach this port can read and change the "
               "log. Set KCAL_PASSWORD to ask for one.", flush=True)

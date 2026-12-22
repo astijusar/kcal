@@ -19,6 +19,7 @@ services:
       # special characters.
       KCAL_PASSWORD: "${KCAL_PASSWORD?add the line KCAL_PASSWORD='your password' to a file named .env next to docker-compose.yml, or KCAL_PASSWORD= for no login}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      LOCAL_VISION_URL: "${LOCAL_VISION_URL:-}"
       VISION_MODEL: "${VISION_MODEL:-}"
       OFF_LANG: "${OFF_LANG:-}"
       ALLOW_HOSTS: "${ALLOW_HOSTS:-}"
