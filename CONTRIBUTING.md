@@ -7,7 +7,7 @@ Bug reports and small changes are welcome. For anything bigger, please open an i
 - Fixes, clearer texts, and things that make everyday logging faster.
 - kcal stays small: one person, one container, one database file. Accounts for several people are outside of it.
 - The app has no dependencies, and it should stay that way. The server uses only Python's standard library (3.10 or newer). The page is plain HTML, CSS and JavaScript, with no build step and nothing loaded from other sites. Only the browser tests need a package (Playwright).
-- A change to the database needs a step in `MIGRATIONS` in `app/server.py`, so that existing logs keep working.
+- A change to the database needs a step in `MIGRATIONS` in `app/server.py`, so that existing logs keep working. Once a step is on `main`, add another one instead of changing it: the next nightly image runs it on real logs.
 
 ## Run it
 

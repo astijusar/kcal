@@ -1,0 +1,95 @@
+# Each night, main becomes the image ghcr.io/astijusar/kcal:nightly, for amd64 and arm64, if the
+# tests pass and something in the image changed since the last one. No git tag, no GitHub release,
+# and the release tags (1.2.3, 1.2, 1, latest) stay where they are.
+# To make one now: gh workflow run nightly.yml
+# GitHub switches the schedule off after 60 days without activity in the repository. To switch it
+# on again: gh workflow enable nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "23 2 * * *"  # UTC; not on the hour, when GitHub is busy and may drop runs
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/astijusar/kcal
+
+jobs:
+  changes:
+    name: Anything new
+    if: github.ref == 'refs/heads/main'  # a run by hand can pick another branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Without a nightly yet, or with one from a commit git doesn't know, this builds a new one.
+      - id: check
+        run: |
+          last=$(docker buildx imagetools inspect "$IMAGE:nightly" --format \
+            '{{index (index .Image "linux/amd64").Config.Labels "org.opencontainers.image.revision"}}') || last=
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- app LICENSE Dockerfile .dockerignore; then
+            echo "::notice::nothing in the image changed since the last nightly, from $last"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    name: Tests
+    needs: changes
+    if: needs.changes.outputs.new == 'true'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  image:
+    name: Publish the image
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Goal page shows it, so a bug report says which nightly: 1.0.0+nightly.20261222.eec4ef4
+      # is the code of commit eec4ef4, some time after 1.0.0.
+      - name: Put the date and the commit in VERSION
+        run: |
+          release=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' app/server.py)
+          version="$release+nightly.$(date -u +%Y%m%d).${GITHUB_SHA::7}"
+          sed -i "s/^VERSION = \".*\"$/VERSION = \"$version\"/" app/server.py
+          grep -qxF "VERSION = \"$version\"" app/server.py
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ env.VERSION }}
+          tags: ${{ env.IMAGE }}:nightly
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          # The same as in release.yml: the package page may show the ones pushed last.
+          annotations: |
+            index:org.opencontainers.image.description=A small self-hosted calorie and macro tracker for one person, made for the phone
+            index:org.opencontainers.image.source=https://github.com/astijusar/kcal
+            index:org.opencontainers.image.licenses=MIT
