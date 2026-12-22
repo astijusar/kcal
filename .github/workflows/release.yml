@@ -79,7 +79,7 @@ jobs:
           labels: org.opencontainers.image.revision=${{ github.sha }}
           # GitHub takes the text on the package page from here when there are several platforms.
           annotations: |
-            index:org.opencontainers.image.description=A small self-hosted calorie and macro log for one person, built mobile first
+            index:org.opencontainers.image.description=A small self-hosted calorie and macro tracker for one person, made for the phone
             index:org.opencontainers.image.source=https://github.com/astijusar/kcal
             index:org.opencontainers.image.licenses=MIT
 

@@ -21,7 +21,7 @@ CMD ["python", "server.py"]
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="kcal" \
-      org.opencontainers.image.description="A small self-hosted calorie and macro log for one person, built mobile first" \
+      org.opencontainers.image.description="A small self-hosted calorie and macro tracker for one person, made for the phone" \
       org.opencontainers.image.source="https://github.com/astijusar/kcal" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="$VERSION"
