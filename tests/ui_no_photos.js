@@ -1,5 +1,5 @@
 // With no photo reading set up, the page doesn't offer it. Run it against a throwaway kcal that has
-// neither ANTHROPIC_API_KEY nor VISION_URL (it writes nothing):
+// no ANTHROPIC_API_KEY, LOCAL_VISION_URL or VISION_URL (it writes nothing):
 //   DB_PATH=/tmp/kcal-ui.db PORT=8099 python3 app/server.py &
 //   node tests/ui_no_photos.js [folder for a screenshot]
 const { chromium } = require('playwright');

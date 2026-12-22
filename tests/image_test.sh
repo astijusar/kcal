@@ -4,7 +4,7 @@
 # food search, backup, restore, and a data folder that isn't writable. Removes everything it made.
 #   tests/image_test.sh [port]
 set -euo pipefail
-unset KCAL_PASSWORD ANTHROPIC_API_KEY VISION_MODEL OFF_LANG ALLOW_HOSTS ALLOW_NETS  # they'd win over .env
+unset KCAL_PASSWORD ANTHROPIC_API_KEY LOCAL_VISION_URL VISION_MODEL OFF_LANG ALLOW_HOSTS ALLOW_NETS  # they'd win over .env
 cd "$(dirname "$0")/.."
 port=${1:-8490} name=kcal-image-test
 version=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' app/server.py)

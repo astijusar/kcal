@@ -55,7 +55,7 @@
         </div>
       </div>
       <div class="photo-menu" id="photo-menu" hidden>
-        <p class="photo-tip">Photos are sent to Anthropic, where Claude reads them. kcal doesn't keep them.</p>
+        <p class="photo-tip" data-local="Photos go to the AI model set up for this kcal, not to Anthropic, and kcal doesn't keep them. Models can misread, so check the numbers.">Photos are sent to Anthropic, where Claude reads them. kcal doesn't keep them.</p>
         <button type="button" data-kind="label">Nutrition label</button>
         <button type="button" data-kind="meal">Meal</button>
       </div>
@@ -63,7 +63,7 @@
         <label class="field"><span>About the meal <small>optional</small></span>
           <textarea id="f-details" rows="3" maxlength="500" autocapitalize="sentences"
                     placeholder="e.g. 2 eggs fried in butter, 150 g rice, I ate half"></textarea></label>
-        <p class="photo-tip">Weights, ingredients, cooking fat and how much you ate help most. Claude also sees the Food name.</p>
+        <p class="photo-tip" data-local="Weights, ingredients, cooking fat and how much you ate help most. The model also sees the Food name.">Weights, ingredients, cooking fat and how much you ate help most. Claude also sees the Food name.</p>
         <div class="meal-actions">
           <button type="button" id="f-meal-again" hidden>Estimate again</button>
           <button type="button" id="f-meal-shoot">Take photo</button>
@@ -73,7 +73,7 @@
       <div class="food-chip" id="f-food" hidden>
         <div class="chip-body">
           <span id="f-food-text"></span>
-          <button type="button" class="chip-link" id="f-food-more" hidden>Tell Claude more</button>
+          <button type="button" class="chip-link" id="f-food-more" data-local="Add details" hidden>Tell Claude more</button>
         </div>
         <button type="button" id="f-food-clear" aria-label="Stop using this food's values">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
