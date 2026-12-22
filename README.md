@@ -3,10 +3,11 @@
 A small calorie tracker for one person, made for the phone. It keeps a log of your food, calories, macros (protein, fat and carbs) and weight on your own server.
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/day-dark.webp"><img src="docs/day-light.webp" width="24%" alt="A day: 875 of 1,900 kcal eaten, protein, fat and carbs, the weight, and five foods"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/add-dark.webp"><img src="docs/add-light.webp" width="24%" alt="Adding a food: 180 g of Greek yogurt, picked from the foods logged before"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/history-dark.webp"><img src="docs/history-light.webp" width="24%" alt="History: a weight chart with its trend and a goal, and the days of this week"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/meal-dark.webp"><img src="docs/meal-light.webp" width="24%" alt="A meal photo's estimate: spaghetti bolognese, 703 kcal, with the parts Claude saw"></picture>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/day-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/clip-dark.webp">
+    <img src="docs/clip-light.webp" width="300" alt="Logging a food: tap +, type yog, tap Greek yogurt, tap Add. The day goes from 814 to 996 kcal. Then History, with the weight chart.">
+  </picture>
 </p>
 
 What you get:
@@ -15,6 +16,13 @@ What you get:
 - **You see where it is going.** Averages for each week against your goal, and a weight chart with a trend line.
 - **Photos, if you want them.** Take a picture of a nutrition label or a meal, and Claude (an AI model made by Anthropic) fills in the numbers. This is off until you add an API key, and each photo costs a little.
 - **It is small, and the data is yours.** One container that uses about 20 MB of memory, and one database file. No account, no ads, no tracking. kcal contacts only two other services: Open Food Facts, for a barcode it hasn't seen, and Anthropic, for photos.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/day-dark.webp"><img src="docs/day-light.webp" width="24%" alt="A day: 875 of 1,900 kcal eaten, protein, fat and carbs, the weight, and five foods"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/add-dark.webp"><img src="docs/add-light.webp" width="24%" alt="Adding a food: 180 g of Greek yogurt, picked from the foods logged before"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/history-dark.webp"><img src="docs/history-light.webp" width="24%" alt="History: a weight chart with its trend and a goal, and the days of this week"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/meal-dark.webp"><img src="docs/meal-light.webp" width="24%" alt="A meal photo's estimate: spaghetti bolognese, 703 kcal, with the parts Claude saw"></picture>
+</p>
 
 What it is not:
 
