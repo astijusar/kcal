@@ -18,6 +18,7 @@ What you get:
 
 What it is not:
 
+- It is not written by hand. AI wrote the code, and [a section below](#how-ai-was-used) says how.
 - It is for one person. For a second person, [run a second container](#a-second-person).
 - Body weight is in kilograms only. The page is in English only.
 - There is no app in an app store. kcal is a web page that you can put on your home screen, and it needs a connection to your server.
@@ -257,6 +258,14 @@ This replaces the whole log. kcal first keeps a copy of the current one next to 
 - History shows each week with its average per day. It leaves out today and days with nothing logged.
 - Log your weight once a day. The chart shows the last 90 days, a trend line (the average of 7 days, which smooths out daily ups and downs) and the change per week.
 - With a goal weight, the chart shows about when you would reach it at the pace of the last 4 weeks.
+
+## How AI was used
+
+kcal is written by AI. The ideas and the decisions are mine. Claude, Anthropic's AI model, wrote the code, the tests and this documentation.
+
+I checked its work mostly by using the app and looking at how it behaves, not by reading all of the code. I use kcal every day myself. Automatic tests check the server, the page and the Docker image after every change.
+
+If you read the code and find something wrong, please [open an issue](https://github.com/astijusar/kcal/issues). For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## How it is built
 
