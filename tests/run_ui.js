@@ -5,6 +5,7 @@
 //   npm test                 every suite
 //   npm test -- ui_day       only the named ones
 //   npm run screenshots      not a test: makes the README's pictures (screenshots.js)
+//   npm run clip             not a test: makes the README's clip (clip.js)
 // Settings: PYTHON (default python3), UI_PORT (first port to try, default 8400).
 // A suite is started as `node ui_x.js <folder for screenshots>` with KCAL_URL and the settings of
 // its server (below) in the environment. It fails with a FAIL line or an exit code other than 0.
@@ -13,6 +14,7 @@ const fs = require('fs'), net = require('net'), os = require('os'), path = requi
 
 // What a suite's server gets besides the usual.
 const SETTINGS = { ui_login: { KCAL_PASSWORD: 'test-password' } };
+const NOT_TESTS = ['screenshots', 'clip']; // only run by name
 const FAKES = suite => suite === 'ui_no_photos' ? ['fake_off.py'] : ['fake_off.py', 'fake_claude.py'];
 const TIMEOUT = 5 * 60e3; // one suite
 const PYTHON = process.env.PYTHON || 'python3';
@@ -100,7 +102,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanUp()
 (async () => {
   const all = fs.readdirSync(__dirname).filter(f => /^ui_\w+\.js$/.test(f)).map(f => f.slice(0, -3));
   const wanted = process.argv.slice(2).map(a => path.basename(a, '.js'));
-  const unknown = wanted.filter(w => !all.includes(w) && w !== 'screenshots');
+  const unknown = wanted.filter(w => !all.includes(w) && !NOT_TESTS.includes(w));
   if (unknown.length) throw new Error(`no such suite: ${unknown.join(', ')} (there are ${all.join(', ')})`);
   const queue = wanted.length ? wanted : all;
   let failed = 0, total = 0;

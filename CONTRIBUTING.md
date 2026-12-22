@@ -36,4 +36,4 @@ npm test                                    # or only one part: npm test -- ui_d
 
 The tests start their own servers and clean up after themselves. They never use the internet, Open Food Facts or Claude: small stand-ins answer instead. GitHub runs all of them for every pull request.
 
-Please add a test for what you change. If the page looks different after your change, run `npm run screenshots` in `tests` to make the README's pictures again, and look at each one.
+Please add a test for what you change. If the page looks different after your change, run `npm run screenshots` and `npm run clip` in `tests` to make the README's pictures and its clip again, and look at each one.
