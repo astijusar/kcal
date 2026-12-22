@@ -1,0 +1,42 @@
+# kcal, a self-hosted calorie and macro log. Besides this file it needs one named .env next to it,
+# with your password in this line:
+#   KCAL_PASSWORD='choose one'
+# Then:
+#   docker compose up -d                          and open http://localhost:8091
+#   docker compose pull && docker compose up -d   to update
+name: kcal
+services:
+  kcal:
+    image: ghcr.io/astijusar/kcal:1  # every 1.x release; 1.2.3 stays on one, latest takes all
+    restart: unless-stopped
+    ports:
+      # Whoever can reach this machine can reach this port, even past ufw: Docker's own firewall
+      # rules come first. If a reverse proxy on this machine is the way in, publish it to that only:
+      #   - "127.0.0.1:8091:8091"
+      - "8091:8091"
+    environment:
+      # Set these in .env, not here; .env.example explains them and how to write a password with
+      # special characters.
+      KCAL_PASSWORD: "${KCAL_PASSWORD?add the line KCAL_PASSWORD='your password' to a file named .env next to docker-compose.yml, or KCAL_PASSWORD= for no login}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      VISION_MODEL: "${VISION_MODEL:-}"
+      OFF_LANG: "${OFF_LANG:-}"
+      ALLOW_HOSTS: "${ALLOW_HOSTS:-}"
+      ALLOW_NETS: "${ALLOW_NETS:-}"
+    volumes:
+      - kcal-data:/data
+      # Or a folder of yours, which must belong to the user kcal runs as (1000 unless you set
+      # "user:"). Make it first: mkdir -p data && sudo chown 1000:1000 data
+      # - ./data:/data
+    # user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m  # it uses about 20 MB, and more for a moment while it reads a photo
+    pids_limit: 256
+    logging:  # 30 MB at most
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  kcal-data:

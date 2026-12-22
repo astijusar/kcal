@@ -1,0 +1,12 @@
+# Your data and settings: never in git.
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+docker-compose.override.yml
+
+__pycache__/
+*.pyc
+node_modules/
+tests/ui-shots/

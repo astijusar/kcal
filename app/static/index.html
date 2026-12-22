@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111412" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<title>kcal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main id="view" aria-live="polite"></main>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#/day" data-tab="day">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    <span>Day</span>
+  </a>
+  <a href="#/history" data-tab="history">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+    <span>History</span>
+  </a>
+  <a href="#/goal" data-tab="goal">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9" class="dot"/></svg>
+    <span>Goal</span>
+  </a>
+</nav>
+
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-inner">
+    <form id="entry-form" novalidate autocomplete="off">
+      <header class="sheet-head">
+        <h2 id="sheet-title">New entry <small id="sheet-day"></small></h2>
+        <button type="button" class="icon-btn" id="sheet-close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <div class="field">
+        <label for="f-name">Food</label>
+        <div class="name-row">
+          <input id="f-name" type="text" maxlength="120" placeholder="Search or type a new food"
+                 enterkeyhint="next" autocapitalize="sentences" autocomplete="off">
+          <button type="button" class="scan-btn" id="f-scan" aria-label="Scan a barcode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8V6a2.5 2.5 0 0 1 2.5-2.5h2M16 3.5h2A2.5 2.5 0 0 1 20.5 6v2M20.5 16v2a2.5 2.5 0 0 1-2.5 2.5h-2M8 20.5H6A2.5 2.5 0 0 1 3.5 18v-2M7.5 8.5v7M10.5 8.5v7M13.5 8.5v7M16.5 8.5v7"/></svg>
+          </button>
+          <button type="button" class="scan-btn" id="f-photo-btn" aria-label="Photo of a label or a meal"
+                  aria-expanded="false" aria-controls="photo-menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h1.8l1.5-2h5.4l1.5 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="photo-menu" id="photo-menu" hidden>
+        <p class="photo-tip">Photos are sent to Anthropic, where Claude reads them. kcal doesn't keep them.</p>
+        <button type="button" data-kind="label">Nutrition label</button>
+        <button type="button" data-kind="meal">Meal</button>
+      </div>
+      <div class="meal-panel" id="meal-panel" hidden>
+        <label class="field"><span>About the meal <small>optional</small></span>
+          <textarea id="f-details" rows="3" maxlength="500" autocapitalize="sentences"
+                    placeholder="e.g. 2 eggs fried in butter, 150 g rice, I ate half"></textarea></label>
+        <p class="photo-tip">Weights, ingredients, cooking fat and how much you ate help most. Claude also sees the Food name.</p>
+        <div class="meal-actions">
+          <button type="button" id="f-meal-again" hidden>Estimate again</button>
+          <button type="button" id="f-meal-shoot">Take photo</button>
+        </div>
+      </div>
+      <input type="file" id="f-photo" accept="image/*" capture="environment" hidden>
+      <div class="food-chip" id="f-food" hidden>
+        <div class="chip-body">
+          <span id="f-food-text"></span>
+          <button type="button" class="chip-link" id="f-food-more" hidden>Tell Claude more</button>
+        </div>
+        <button type="button" id="f-food-clear" aria-label="Stop using this food's values">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+        </button>
+      </div>
+      <div class="amount-row">
+        <label class="field"><span>Amount</span>
+          <input id="f-amount" inputmode="decimal" enterkeyhint="next" placeholder="Optional"></label>
+        <label class="field"><span>Unit</span>
+          <span class="select-wrap"><select id="f-unit"></select></span></label>
+      </div>
+      <label class="field weight-field" id="f-weight-row" hidden><span id="f-weight-label">1 piece weighs</span>
+        <span class="unit-wrap"><input id="f-weight" inputmode="decimal" enterkeyhint="next" placeholder="Weight">
+          <span class="unit" id="f-weight-unit">g</span></span></label>
+      <div class="field basis-field"><span id="basis-label">Values are for</span>
+        <div class="seg" id="f-basis" role="radiogroup" aria-labelledby="basis-label">
+          <button type="button" role="radio" data-v="total">Whole portion</button>
+          <button type="button" role="radio" data-v="per">Per <span class="u">100 g</span></button>
+        </div>
+      </div>
+      <div class="numbers">
+        <label class="field"><span>kcal</span><input id="f-kcal" inputmode="decimal" enterkeyhint="next"></label>
+        <label class="field"><span>Protein g</span><input id="f-protein" inputmode="decimal" enterkeyhint="next"></label>
+        <label class="field"><span>Fat g</span><input id="f-fat" inputmode="decimal" enterkeyhint="next"></label>
+        <label class="field"><span>Carbs g</span><input id="f-carbs" inputmode="decimal" enterkeyhint="done"></label>
+      </div>
+      <p class="preview" id="f-preview" aria-live="polite" hidden></p>
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <button class="primary" type="submit" id="f-save">Add</button>
+      <button class="danger-link" type="button" id="f-delete" hidden>Delete entry</button>
+    </form>
+    <section class="suggest" id="suggest" hidden>
+      <div id="suggest-logged">
+        <h3 id="suggest-title"></h3>
+        <ul id="suggest-list"></ul>
+      </div>
+      <div id="suggest-db" hidden>
+        <h3>Food database</h3>
+        <ul id="db-list"></ul>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="copy" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="copy-title">
+  <div class="sheet-inner">
+    <header class="sheet-head">
+      <h2 id="copy-title">Copy entries <small id="copy-to"></small></h2>
+      <button type="button" class="icon-btn" id="copy-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="copy-nav" id="copy-nav" hidden>
+      <button type="button" class="icon-btn" id="copy-older" aria-label="Earlier day">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="copy-src" aria-live="polite">
+        <span class="date-title" id="copy-src-title"></span>
+        <span class="date-sub" id="copy-src-sub"></span>
+      </div>
+      <button type="button" class="icon-btn" id="copy-newer" aria-label="Later day">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+    <div id="copy-list"></div>
+    <p class="form-error" id="copy-error" role="alert" hidden></p>
+    <div class="copy-foot">
+      <button class="primary" type="button" id="copy-save" disabled>Pick entries to copy</button>
+    </div>
+  </div>
+</div>
+
+<div id="scanner" class="scanner" hidden role="dialog" aria-modal="true" aria-labelledby="scan-title">
+  <header class="scan-head">
+    <h2 id="scan-title">Scan a barcode</h2>
+    <button type="button" class="icon-btn" id="scan-close" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="scan-view" id="scan-view">
+    <video id="scan-video" playsinline muted></video>
+    <div class="scan-aim" aria-hidden="true"></div>
+  </div>
+  <div class="scan-foot">
+    <p class="scan-status" id="scan-status" role="status"></p>
+    <form class="scan-manual" id="scan-form" novalidate autocomplete="off">
+      <input id="scan-code" inputmode="numeric" maxlength="20" placeholder="Or type the number"
+             aria-label="Barcode number" enterkeyhint="search">
+      <button type="submit">Look up</button>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<div id="signin" class="signin" hidden role="dialog" aria-modal="true" aria-labelledby="signin-title"></div>
+</body>
+</html>

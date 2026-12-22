@@ -1,0 +1,6 @@
+# The image needs only the app and its licence; everything else (data, .env, tests, git) stays out of the build.
+*
+!app
+!LICENSE
+**/__pycache__
+**/*.pyc

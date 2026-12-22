@@ -1,0 +1,16 @@
+{
+  "name": "kcal-ui-tests",
+  "description": "Browser tests for kcal. The app itself needs none of this.",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node run_ui.js",
+    "screenshots": "node run_ui.js screenshots"
+  },
+  "devDependencies": {
+    "playwright": "1.61.0"
+  }
+}
