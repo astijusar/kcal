@@ -1,6 +1,6 @@
-# kcal
+# kcal: a self-hosted calorie and macro tracker
 
-A log for calories and macros (protein, fat and carbs) for one person, made for the phone and hosted on your own server.
+A small calorie tracker for one person, made for the phone. It keeps a log of your food, calories, macros (protein, fat and carbs) and weight on your own server.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/day-dark.webp"><img src="docs/day-light.webp" width="24%" alt="A day: 875 of 1,900 kcal eaten, protein, fat and carbs, the weight, and five foods"></picture>
