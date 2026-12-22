@@ -244,6 +244,18 @@ This replaces the whole log. kcal first keeps a copy of the current one next to 
 > [!WARNING]
 > `docker compose down -v` deletes your log. Without `-v`, `docker compose down` only removes the container, and the log stays.
 
+### Nightly builds
+
+If you don't want to wait for a release: every night, the newest code on `main` becomes the image `nightly`, if it passes the tests. It has the latest features and fixes, and sometimes a new mistake.
+
+Make a backup first. Then change the `image:` line in `docker-compose.yml` and update as above:
+
+```yaml
+    image: ghcr.io/astijusar/kcal:nightly
+```
+
+To go back, put `kcal:1` there again. The best time is right after a release. At other times, a nightly may already have changed the database in a way that the release can't read. Then restore the backup you made before you switched. What you logged since then is not in it.
+
 ## Everything it does
 
 **Logging**

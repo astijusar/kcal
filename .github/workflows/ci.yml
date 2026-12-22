@@ -1,4 +1,4 @@
-# Tests for every push and pull request; release.yml runs them too before it publishes.
+# Tests for every push and pull request; release.yml and nightly.yml run them too before they publish.
 name: CI
 on:
   push:
