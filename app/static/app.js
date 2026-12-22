@@ -55,7 +55,7 @@ const g0 = n => nf.format(Math.round(n));
 const g1 = n => String(Math.round(n * 10) / 10);
 const g2 = n => String(Math.round(n * 100) / 100); // amounts: "0.25 cup"
 const inputVal = n => (n ? g1(n) : '');
-const kg1 = n => (Math.round(n * 10) / 10).toFixed(1); // weights: always "67.0"
+const w1 = n => (Math.round(n * 10) / 10).toFixed(1); // body weights: always "67.0"
 const signed = n => { // "+0.4", "−1.2", "±0"
   const r = Math.round(n * 10) / 10;
   return r === 0 ? '±0' : `${r > 0 ? '+' : '−'}${g1(Math.abs(r))}`;
@@ -69,9 +69,11 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const macroLine = (o, fmt) => MACROS.map(([k, , s]) => `${s} ${fmt(o[k])}`).join(' · ');
 
 // Units an amount can be in (the server's UNITS). Values typed "per" are per 100 g/ml, as on a
-// label, or per 1 of a count unit: one egg, one tbsp of oil.
+// label, or per 1 of any other unit: one egg, one tbsp of oil, one oz. holds: the g or ml in one,
+// for the units where that doesn't depend on the food. The fluid ounce is the American one.
 const UNITS = {
   g: { per: 100 }, ml: { per: 100 },
+  oz: { per: 1, holds: 28.349523125, of: 'g' }, 'fl oz': { per: 1, holds: 29.5735295625, of: 'ml' },
   pc: { per: 1, one: 'pc', many: 'pcs', each: 'piece' },
   tsp: { per: 1 }, tbsp: { per: 1 },
   cup: { per: 1, many: 'cups' }, slice: { per: 1, many: 'slices' }, serving: { per: 1, many: 'servings' },
@@ -82,6 +84,22 @@ const unitName = (u, n) => { // plural unless the amount is 1 or less ("0.5 cup"
 };
 const perText = u => (UNITS[u].per === 100 ? `100 ${u}` : UNITS[u].each || u); // "100 g", "piece"
 const amountText = o => (o.amount ? `${g2(o.amount)} ${unitName(o.unit, o.amount)} · ` : '');
+
+// The units chosen on the Goal page. The server and its API know body weights only in kg, so they
+// are turned into lb where they are shown and back where they are typed. An amount of food stays
+// in the unit it was logged in; the setting decides which units are offered and come first.
+const LB = 0.45359237; // kg
+const WEIGHT_RANGE = { kg: [20, 400], lb: [45, 880] }; // the server takes 20 to 400 kg
+const imperial = () => config.units === 'imperial';
+const bodyUnit = () => (imperial() ? 'lb' : 'kg');
+const fromKg = kg => (imperial() ? kg / LB : kg);
+const weightText = kg => `${w1(fromKg(kg))} ${bodyUnit()}`;
+const weightOk = n => n >= WEIGHT_RANGE[bodyUnit()][0] && n <= WEIGHT_RANGE[bodyUnit()][1];
+const rangeHint = () => `in ${bodyUnit()} (${WEIGHT_RANGE[bodyUnit()].join(' to ')})`;
+// The kg of a weight typed in a field that showed was (kg, or null). A number nobody changed is
+// still exactly that weight, so saving a form again in the other unit doesn't move it.
+const typedKg = (n, was) => (was != null && w1(n) === w1(fromKg(was)) ? was : Number(w1(n)) * (imperial() ? LB : 1));
+const foodUnit = u => (imperial() ? { g: 'oz', ml: 'fl oz' }[u] : u); // for a food per 100 g or ml
 
 // Last unit and basis used for a new entry, so per-100 g or per-piece logging stays one tap away.
 // Per viewer convenience only: storage may be blocked, and that's fine.
@@ -109,7 +127,7 @@ async function api(method, path, body) {
 }
 
 // What the server offers (GET /api/config), loaded before the first view.
-let config = { version: '', repo: '', login: false, signed_in: true, photos: false };
+let config = { version: '', repo: '', login: false, signed_in: true, photos: false, units: 'metric' };
 async function loadConfig() {
   try { config = await api('GET', 'config'); } catch { /* route() shows that the server is away */ }
 }
@@ -319,16 +337,15 @@ function renderDay(data) {
 }
 
 // ---------- weight: one weigh-in a day, typed on the day view ----------
-const WEIGHT_MIN = 20, WEIGHT_MAX = 400; // kg, as the server checks
 const sinceText = s => { const n = daysFrom(today(), s); return n === 0 ? 'today' : n === -1 ? 'yesterday' : fullDate(s); };
 
 function weightRow(data) {
   const w = data.weight, b = data.weight_before;
-  const change = w && b ? `${signed(w.kg - b.kg)} kg since ${sinceText(b.day)}` : '';
+  const change = w && b ? `${signed(fromKg(w.kg - b.kg))} ${bodyUnit()} since ${sinceText(b.day)}` : '';
   return `<button class="weight-row" type="button">
       <span class="wlabel">Weight</span>
       <span class="wchange">${esc(change)}</span>
-      ${w ? `<span class="wval"><b>${kg1(w.kg)}</b> kg</span>` : '<span class="wadd">Add</span>'}
+      ${w ? `<span class="wval"><b>${w1(fromKg(w.kg))}</b> ${bodyUnit()}</span>` : '<span class="wadd">Add</span>'}
     </button>`;
 }
 
@@ -337,15 +354,15 @@ function editWeight(data) {
   const w = data.weight, b = data.weight_before;
   box.innerHTML = `<form class="weight-form" novalidate autocomplete="off">
       <label class="field"><span>${esc({ today: 'Weight today', yesterday: 'Weight yesterday' }[sinceText(data.day)] || `Weight on ${fullDate(data.day)}`)}</span>
-        <span class="unit-wrap"><input id="w-kg" inputmode="decimal" enterkeyhint="done"
-          value="${w ? kg1(w.kg) : ''}" placeholder="${b ? kg1(b.kg) : ''}"><span class="unit">kg</span></span></label>
+        <span class="unit-wrap"><input id="w-weight" inputmode="decimal" enterkeyhint="done"
+          value="${w ? w1(fromKg(w.kg)) : ''}" placeholder="${b ? w1(fromKg(b.kg)) : ''}"><span class="unit">${bodyUnit()}</span></span></label>
       <button class="wsave" type="submit">Save</button>
       <button class="icon-btn wcancel" type="button" aria-label="Cancel">${ICON.close}</button>
       <p class="form-error" role="alert" hidden></p>
       ${w ? '<button class="danger-link wremove" type="button">Remove this weigh-in</button>' : ''}
     </form>`;
   const f = box.querySelector('form');
-  const input = f.querySelector('#w-kg');
+  const input = f.querySelector('#w-weight');
   const err = f.querySelector('.form-error');
   const fail = msg => { err.textContent = msg; err.hidden = false; input.classList.add('invalid'); input.focus(); };
   input.focus();
@@ -353,11 +370,11 @@ function editWeight(data) {
   f.querySelector('.wcancel').onclick = () => { box.innerHTML = weightRow(data); box.querySelector('.weight-row').onclick = () => editWeight(data); };
   f.addEventListener('submit', async ev => {
     ev.preventDefault();
-    const kg = parseNum(input.value);
-    if (!(kg >= WEIGHT_MIN && kg <= WEIGHT_MAX)) { fail(`Enter your weight in kg (${WEIGHT_MIN} to ${WEIGHT_MAX}).`); return; }
+    const n = parseNum(input.value);
+    if (!weightOk(n)) { fail(`Enter your weight ${rangeHint()}.`); return; }
     f.querySelector('.wsave').disabled = true;
     try {
-      await api('PUT', `weight/${data.day}`, { kg });
+      await api('PUT', `weight/${data.day}`, { kg: typedKg(n, w && w.kg) });
       toast('Weight saved');
       route();
     } catch (e) { fail(e.message); f.querySelector('.wsave').disabled = false; }
@@ -383,7 +400,8 @@ function editWeight(data) {
 // the product as the server has it, so adding an entry knows whether the product changed.
 // A food logged before and an entry being edited are such a food too, so that their numbers
 // follow when the unit changes. Its values are per 100 g/ml (food.per), or for one piece, cup, ...
-// (food.each: { unit, values }), or both; food.portions has what one of each unit weighs.
+// (food.each: { unit, values }), or both; food.portions has what one of each unit weighs, but for
+// oz and fl oz, which always hold the same (UNITS).
 let sheetState = null; // { day, mode, entry, food, saved, note }
 let formUnit = 'g';
 let formBasis = 'total';
@@ -409,11 +427,12 @@ function openSheetUI(day, spec) {
   $('#f-scan').hidden = !!entry;
   $('#f-photo-btn').hidden = !!entry || !config.photos;
   showPhotoPanel(null);
+  listUnits();
   if (entry) { fillForm(entry, false); findWeights(entry); }
   else {
     fName.value = fAmount.value = '';
     for (const el of Object.values(fields)) el.value = '';
-    setUnit(prefs.get('unit', 'g', Object.keys(UNITS)));
+    setUnit(prefs.get('unit', foodUnit('g'), offeredUnits()));
     setBasis(prefs.get('basis', 'total', ['total', 'per']));
     labelUnits();
   }
@@ -472,7 +491,7 @@ function fillForm(src, scale) {
 
 function asFood(src) { // src: an entry or a food logged before, with per values
   const count = isCount(src.unit);
-  const food = { name: src.name, unit: count ? 'g' : src.unit, portions: {},
+  const food = { name: src.name, unit: count ? UNITS[src.unit].of || 'g' : src.unit, portions: {},
     per: count ? null : src.per, each: count ? { unit: src.unit, values: src.per } : null };
   useWeights(food, src.weights);
   return food;
@@ -497,6 +516,7 @@ function setSeg(seg, value) {
 }
 function setUnit(u) {
   formUnit = UNITS[u] ? u : 'g';
+  if (![...fUnit.options].some(o => o.value === formUnit)) listUnits(formUnit); // logged in oz before
   fUnit.value = formUnit;
   $('#f-basis .u').textContent = perText(formUnit);
   followFood();
@@ -513,6 +533,11 @@ function setBasis(b) {
 // ---------- food from the database ----------
 const isCount = u => UNITS[u].per === 1;
 const scaled = (v, f) => Object.fromEntries(Object.keys(fields).map(k => [k, (v[k] || 0) * f]));
+const sameValues = (a, b) => Boolean(b) && Object.keys(fields).every(k => g1(a[k]) === g1(b[k] || 0)); // as shown
+// Values per 100 g/ml <-> the ones for unit u, which is g, ml, oz or fl oz.
+const fromLabel = (per, u) => (UNITS[u].holds ? scaled(per, UNITS[u].holds / 100) : per);
+const toLabel = (v, u) => (UNITS[u].holds ? scaled(v, 100 / UNITS[u].holds) : v);
+const isMeasure = u => !isCount(u) || Boolean(UNITS[u].holds); // g, ml, oz, fl oz: the same for every food
 const SOURCES = { off: 'Open Food Facts', mine: 'Your saved product', usda: 'USDA' };
 
 // The chip under the Food field says where the values came from: a food (brand · source ·
@@ -534,8 +559,9 @@ function renderChip(busyText) {
   $('#f-food-more').hidden = Boolean(busyText) || !(sheetState && sheetState.estimated && sheetState.meal);
 }
 
-// Fill the form from a food: per 100 g/ml as on its label, amount left for you. saved: the
-// product as the server has it, when the food's values come from somewhere else (a label photo).
+// Fill the form from a food, amount left for you. The values are per 100 g/ml, or per oz/fl oz if
+// you use those; with a note there's a label to compare with or to type from, so per 100 g/ml.
+// saved: the product as the server has it, when the food's values come from a label photo.
 function useFood(food, note, saved) {
   const copy = JSON.parse(JSON.stringify(food));
   copy.portions ||= {};
@@ -545,7 +571,7 @@ function useFood(food, note, saved) {
   fAmount.value = '';
   if (!copy.per) fillValues(null);
   setBasis('per');
-  setUnit(UNITS[copy.unit] ? copy.unit : 'g');
+  setUnit(note ? copy.unit : foodUnit(copy.unit));
   labelUnits();
   clearErrors();
 }
@@ -568,7 +594,7 @@ function typedValues() {
 
 // A food's values per 100 g/ml, if only through what one piece weighs, or null.
 function labelPer(food) {
-  const w = food.each && food.portions[food.each.unit];
+  const w = food.each && (UNITS[food.each.unit].holds || food.portions[food.each.unit]);
   return food.per || (w > 0 ? scaled(food.each.values, 100 / w) : null);
 }
 const isEach = food => Boolean(food.each) && food.each.unit === formUnit; // known for one of the form's unit
@@ -577,13 +603,14 @@ const isEach = food => Boolean(food.each) && food.each.unit === formUnit; // kno
 function weightUnit() {
   const food = sheetState && sheetState.food;
   if (!food || formBasis !== 'per') return null;
-  if (!isCount(formUnit)) return food.per || !food.each ? null : food.each.unit;
+  if (isMeasure(formUnit)) return food.per || !food.each || isMeasure(food.each.unit) ? null : food.each.unit;
   if (food.barcode) return formUnit; // the weight is saved with the product
   return isEach(food) || !labelPer(food) ? null : formUnit;
 }
 
 // While a food is in use and values are "per", the numbers are its values for the form's unit:
-// per 100 g/ml, or for one piece/cup/... through the weight field (filled when the food knows it).
+// per 100 g/ml, for one oz, or for one piece/cup/... through the weight field (filled when the food
+// knows it).
 // They are empty while they can't be worked out, never those of another unit.
 function followFood() {
   const food = sheetState && sheetState.food;
@@ -605,7 +632,7 @@ function weightToValues() {
   const food = sheetState.food;
   const per = labelPer(food);
   const w = parseNum(fWeight.value);
-  if (!isCount(formUnit)) fillValues(per);
+  if (isMeasure(formUnit)) fillValues(per && fromLabel(per, formUnit));
   else fillValues(per && w > 0 ? scaled(per, w / 100) : null);
 }
 
@@ -614,10 +641,10 @@ function keepTypedLabel() {
   const food = sheetState && sheetState.food;
   const v = food && formBasis === 'per' ? typedValues() : null;
   if (!v) return;
-  const same = x => Boolean(x) && Object.keys(fields).every(k => g1(v[k]) === g1(x[k] || 0));
-  if (!isCount(formUnit)) {
-    if (!same(labelPer(food))) { food.per = v; food.each = null; }
-  } else if (isEach(food) ? !same(food.each.values) : !(labelPer(food) && parseNum(fWeight.value) > 0)) {
+  const label = labelPer(food);
+  if (isMeasure(formUnit)) {
+    if (!sameValues(v, label && fromLabel(label, formUnit))) { food.per = toLabel(v, formUnit); food.each = null; }
+  } else if (isEach(food) ? !sameValues(v, food.each.values) : !(label && parseNum(fWeight.value) > 0)) {
     food.each = { unit: formUnit, values: v };
   }
 }
@@ -630,7 +657,12 @@ function productToSave(per) {
   if (!food || !food.barcode || formBasis !== 'per') return null;
   const draft = { name: fName.value.trim(), brand: food.brand || '', unit: food.unit, per: food.per, portions: { ...food.portions } };
   if (!isCount(formUnit)) { draft.unit = formUnit; draft.per = per; }
-  else if (!draft.per) {
+  else if (isMeasure(formUnit)) { // in oz: only a change counts, since these values are rounded
+    if (!sameValues(per, draft.per && fromLabel(draft.per, formUnit))) {
+      draft.unit = UNITS[formUnit].of;
+      draft.per = toLabel(per, formUnit);
+    }
+  } else if (!draft.per) {
     const w = draft.portions[formUnit];
     if (!(w > 0)) return null;
     draft.per = scaled(per, 100 / w);
@@ -662,13 +694,18 @@ fWeight.addEventListener('input', () => {
   if (!$('#form-error').hidden) clearErrors();
 });
 
-// The unit list reads with the amount: "1 slice", "2 slices".
-fUnit.innerHTML = Object.keys(UNITS).map(u => `<option value="${u}"></option>`).join('');
+// oz and fl oz are in the unit list only with imperial units, or for a food that was logged in one
+// of them (also).
+const offeredUnits = also => Object.keys(UNITS).filter(u => !UNITS[u].holds || imperial() || u === also);
+function listUnits(also) {
+  fUnit.innerHTML = offeredUnits(also).map(u => `<option value="${u}"></option>`).join('');
+  labelUnits();
+}
+// It reads with the amount: "1 slice", "2 slices".
 function labelUnits() {
   const n = parseNum(fAmount.value);
   for (const o of fUnit.options) o.textContent = unitName(o.value, n);
 }
-labelUnits();
 
 // "Per" mode: show what the entry will add, worked out as you type.
 function updatePreview() {
@@ -679,8 +716,9 @@ function updatePreview() {
   const v = Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, parseNum(el.value)]));
   if (!(amt > 0)) { p.textContent = 'Enter the amount to work out the totals.'; return; }
   const food = sheetState && sheetState.food;
-  const w = food && isCount(formUnit) ? parseNum(fWeight.value) : null;
-  const amtText = `${g2(amt)} ${unitName(formUnit, amt)}${w > 0 ? ` (${g1(amt * w)} ${food.unit})` : ''}`;
+  const { holds, of } = UNITS[formUnit];
+  const w = holds || (food && isCount(formUnit) ? parseNum(fWeight.value) : null);
+  const amtText = `${g2(amt)} ${unitName(formUnit, amt)}${w > 0 ? ` (${g1(amt * w)} ${of || food.unit})` : ''}`;
   if (v.kcal === null || Object.values(v).some(Number.isNaN)) { p.textContent = `Totals for ${amtText} show here.`; return; }
   const t = k => ((v[k] || 0) * amt) / UNITS[formUnit].per;
   p.innerHTML = `${esc(amtText)} = <b>${kc(t('kcal'))} kcal</b> · ${macroLine({ protein: t('protein'), fat: t('fat'), carbs: t('carbs') }, g1)}`;
@@ -737,7 +775,7 @@ function readForm() {
     if (k === 'kcal' && v === null) {
       const { food } = sheetState;
       const needWeight = !$('#f-weight-row').hidden && (food.per || food.each) && parseNum(fWeight.value) === null;
-      if (needWeight) bad(fWeight, `Enter what ${$('#f-weight-label').textContent}, or type the values ${isCount(formUnit) ? 'for one' : `per ${perText(formUnit)}`}.`);
+      if (needWeight) bad(fWeight, `Enter what ${$('#f-weight-label').textContent}, or type the values ${isMeasure(formUnit) ? `per ${perText(formUnit)}` : 'for one'}.`);
       else bad(el, 'Calories are required.');
     }
     else if (Number.isNaN(v)) bad(el, 'Use plain numbers, like 12.5.');
@@ -848,11 +886,14 @@ async function loadSuggestions(q) {
   $('#suggest').hidden = false;
   renderLogged(q.trim());
   $('#suggest-db').hidden = !dbFoods.length;
-  $('#db-list').innerHTML = dbFoods.map((f, i) => `<li><button type="button" data-i="${i}">
+  $('#db-list').innerHTML = dbFoods.map((f, i) => {
+    const unit = foodUnit(f.unit), v = fromLabel(f.per, unit);
+    return `<li><button type="button" data-i="${i}">
       <span class="sname">${esc(f.name)}</span>
-      <span class="skcal">${kc(f.per.kcal)} <small>kcal</small></span>
-      <span class="smacros">${esc(f.brand || SOURCES[f.source])} · per 100 ${f.unit} · ${macroLine(f.per, g1)}</span>
-    </button></li>`).join('');
+      <span class="skcal">${kc(v.kcal)} <small>kcal</small></span>
+      <span class="smacros">${esc(f.brand || SOURCES[f.source])} · per ${perText(unit)} · ${macroLine(v, g1)}</span>
+    </button></li>`;
+  }).join('');
 }
 
 function renderLogged(q) {
@@ -1124,15 +1165,17 @@ function applyLabel(res) {
 
 function applyMeal(res) {
   if (!res.is_food) { showFormError("That photo doesn't look like food."); return; }
-  const parts = res.items.map(i => `${i.name} ${Math.round(i.grams)} g`).join(', ');
+  const unit = foodUnit('g');
+  const weigh = grams => (imperial() ? g1(grams / UNITS.oz.holds) : String(Math.round(grams)));
+  const parts = res.items.map(i => `${i.name} ${weigh(i.grams)} ${unit}`).join(', ');
   setFood(null, `Estimate (${res.confidence} confidence)${parts ? `: ${parts}` : ''}. ${res.assumptions} Adjust anything that looks off.`.replace(/\s+/g, ' '));
   sheetState.estimated = true;
   renderChip();
   if (!typedName()) fName.value = sheetState.mealName = res.name;
-  const grams = Math.round(res.items.reduce((sum, i) => sum + i.grams, 0));
-  fAmount.value = grams > 0 ? String(grams) : '';
+  const amount = weigh(res.items.reduce((sum, i) => sum + i.grams, 0));
+  fAmount.value = amount > 0 ? amount : '';
   setBasis('total');
-  setUnit('g');
+  setUnit(unit);
   labelUnits();
   fillValues(res.total);
   updatePreview();
@@ -1363,16 +1406,16 @@ $('#copy-save').addEventListener('click', async () => {
 // ---------- History: weeks, and the weight trend ----------
 function historyRow(d) {
   const g = d.goal;
-  const kg = d.weight != null ? `${kg1(d.weight)} kg` : '';
+  const weight = d.weight != null ? weightText(d.weight) : '';
   const date = `<span class="hdate">${esc(dayLabel(d.day))}${dayLabel(d.day) !== fullDate(d.day) ? `<small>${esc(fullDate(d.day))}</small>` : ''}</span>`;
   if (!d.entries) {
     return `<a class="hrow" href="#/day/${d.day}">${date}<span class="hkcal"><small>no food logged</small></span>
-      <span class="hmacros">Weight ${kg}</span></a>`;
+      <span class="hmacros">Weight ${weight}</span></a>`;
   }
   return `<a class="hrow${g && d.kcal > g.kcal ? ' over' : ''}" href="#/day/${d.day}">${date}
     <span class="hkcal">${kc(d.kcal)}${g ? `<small> / ${kc(g.kcal)}</small>` : ' <small>kcal</small>'}</span>
     ${g ? bar(d.kcal, g.kcal, 'kcal') : ''}
-    <span class="hmacros">${macroLine(d, g0)} · ${countText(d.entries)}${kg ? ` · ${kg}` : ''}</span>
+    <span class="hmacros">${macroLine(d, g0)} · ${countText(d.entries)}${weight ? ` · ${weight}` : ''}</span>
   </a>`;
 }
 
@@ -1393,7 +1436,7 @@ function weekBlock(w) {
   const lines = [];
   if (a) lines.push(`${macroLine(a, g0)} · average of ${w.logged} ${w.logged === 1 ? 'day' : 'days'}${todayLogged ? ', not counting today' : ''}`);
   if (w.weight) {
-    lines.push(`Weight ${kg1(w.weight.avg)} kg${w.weight.n > 1 ? ' avg' : ''}${w.weight.change !== null ? ` · ${signed(w.weight.change)} kg from the week before` : ''}`);
+    lines.push(`Weight ${weightText(w.weight.avg)}${w.weight.n > 1 ? ' avg' : ''}${w.weight.change !== null ? ` · ${signed(fromKg(w.weight.change))} ${bodyUnit()} from the week before` : ''}`);
   }
   return `<section class="week">
     <div class="week-head${a && g && a.kcal > g.kcal ? ' over' : ''}">
@@ -1406,18 +1449,19 @@ function weekBlock(w) {
   </section>`;
 }
 
+// From here to renderHistory, weights are in the unit shown: ws = [{ day, weight }], oldest first.
 // Weight trend: for each weigh-in, the mean of the weigh-ins in the 7 days up to it, which
 // smooths out water and food swings. The rate is a straight-line fit over the last 4 weeks.
 function weightTrend(ws) {
   return ws.map((w, i) => {
     const near = ws.slice(0, i + 1).filter(v => daysFrom(v.day, w.day) <= 6);
-    return { day: w.day, kg: near.reduce((a, v) => a + v.kg, 0) / near.length };
+    return { day: w.day, weight: near.reduce((a, v) => a + v.weight, 0) / near.length };
   });
 }
 function weeklyRate(ws) {
   if (!ws.length) return null;
   const last = ws[ws.length - 1].day;
-  const pts = ws.filter(w => daysFrom(w.day, last) <= 27).map(w => [daysFrom(ws[0].day, w.day), w.kg]);
+  const pts = ws.filter(w => daysFrom(w.day, last) <= 27).map(w => [daysFrom(ws[0].day, w.day), w.weight]);
   const span = pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0;
   if (pts.length < 3 || span < 7) return null;
   const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
@@ -1429,23 +1473,23 @@ function weeklyRate(ws) {
 
 // The goal weight against the trend: how far the trend is from it and, while the 4-week line
 // heads toward it, the day that line gets there ("at this pace"). Over a year out gets no date.
-function goalOutlook(ws, goalKg) {
-  if (goalKg == null || !ws.length) return null;
+function goalOutlook(ws, goal) {
+  if (goal == null || !ws.length) return null;
   const trend = weightTrend(ws);
-  const gap = trend[trend.length - 1].kg - goalKg; // above the goal when > 0
-  const out = { kg: goalKg, eta: null, rate: null };
-  const head = `Goal ${g1(goalKg)} kg`, off = kg1(Math.abs(gap));
+  const gap = trend[trend.length - 1].weight - goal; // above the goal when > 0
+  const out = { goal, eta: null, rate: null };
+  const head = `Goal ${g1(goal)} ${bodyUnit()}`, off = `${w1(Math.abs(gap))} ${bodyUnit()}`;
   if (Math.abs(gap) < 0.05) return { ...out, text: `${head} · you're there` };
   const rate = weeklyRate(ws);
   if (!rate || gap * rate.perDay >= 0) {
-    return { ...out, text: `${head} · ${off} kg ${gap > 0 ? 'above' : 'below'} it${rate ? " · the trend isn't heading there" : ''}` };
+    return { ...out, text: `${head} · ${off} ${gap > 0 ? 'above' : 'below'} it${rate ? " · the trend isn't heading there" : ''}` };
   }
   // the line may already be past the goal while the 7-day trend isn't yet: "any day now"
-  const days = Math.max(0, Math.ceil((goalKg - rate.fit(rate.last)) / rate.perDay));
-  if (days > 365) return { ...out, text: `${head} · ${off} kg to go · over a year away at this pace` };
+  const days = Math.max(0, Math.ceil((goal - rate.fit(rate.last)) / rate.perDay));
+  if (days > 365) return { ...out, text: `${head} · ${off} to go · over a year away at this pace` };
   const eta = addDays(rate.last, days);
   const when = eta <= today() ? 'any day now' : `around ${dayMonth(eta)}`;
-  return { ...out, eta, rate, text: `${head} · ${off} kg to go · ${when} at this pace` };
+  return { ...out, eta, rate, text: `${head} · ${off} to go · ${when} at this pace` };
 }
 
 function weightCard(ws, outlook) {
@@ -1455,7 +1499,7 @@ function weightCard(ws, outlook) {
   }
   const last = ws[ws.length - 1];
   return `<section class="card wcard">
-    <div class="wc-head"><h2>Weight</h2><span class="wc-now"><b>${kg1(last.kg)}</b> kg <small>${esc(sinceText(last.day))}</small></span></div>
+    <div class="wc-head"><h2>Weight</h2><span class="wc-now"><b>${w1(last.weight)}</b> ${bodyUnit()} <small>${esc(sinceText(last.day))}</small></span></div>
     ${ws.length > 1 ? '<div class="wchart"></div>' : ''}
     <p class="wc-readout" aria-live="polite"></p>
     <p class="wc-goal">${outlook ? esc(outlook.text) : '<a href="#/goal">Set a goal weight →</a>'}</p>
@@ -1465,7 +1509,7 @@ function weightCard(ws, outlook) {
 function weightSummary(ws, trend) {
   if (ws.length < 2) return 'Weigh in a few more times to see the trend.';
   const rate = weeklyRate(ws);
-  return `Trend ${kg1(trend[trend.length - 1].kg)} kg${rate ? ` · ${signed(rate.perWeek)} kg a week over the last ${rate.days} days` : ''}`;
+  return `Trend ${w1(trend[trend.length - 1].weight)} ${bodyUnit()}${rate ? ` · ${signed(rate.perWeek)} ${bodyUnit()} a week over the last ${rate.days} days` : ''}`;
 }
 
 // The chart: weigh-ins as dots, the trend as a line; touching it reads out the nearest day.
@@ -1476,6 +1520,7 @@ function weightSummary(ws, trend) {
 function drawWeightChart(card, ws, outlook) {
   const readout = card && card.querySelector('.wc-readout');
   if (!readout) return;
+  const unit = bodyUnit();
   const trend = weightTrend(ws);
   const summary = weightSummary(ws, trend);
   readout.textContent = summary;
@@ -1488,39 +1533,39 @@ function drawWeightChart(card, ws, outlook) {
   const proj = outlook && outlook.eta ? outlook.rate : null;
   let projEnd = null;
   // the goal date is the first whole day at or past the goal: don't draw or read out beyond it
-  const projKg = d => (proj.perDay < 0 ? Math.max : Math.min)(proj.fit(d), outlook.kg);
+  const projAt = d => (proj.perDay < 0 ? Math.max : Math.min)(proj.fit(d), outlook.goal);
   if (proj) {
     const ahead = addDays(end, Math.max(3, Math.round(daysFrom(first, end) / 3)));
     projEnd = outlook.eta < ahead ? outlook.eta : ahead;
     if (projEnd > end) end = projEnd;
   }
   const spanDays = Math.max(1, daysFrom(first, end));
-  const kgs = [...ws.map(w => w.kg), ...trend.map(w => w.kg), ...(proj ? [proj.fit(proj.from), projKg(projEnd)] : [])];
+  const all = [...ws.map(w => w.weight), ...trend.map(w => w.weight), ...(proj ? [proj.fit(proj.from), projAt(projEnd)] : [])];
   // the goal joins the scale only when that stretches it by at most 60%
-  const dLo = Math.min(...kgs), dHi = Math.max(...kgs), reach = Math.max(1, dHi - dLo) * 0.6;
-  if (outlook && outlook.kg >= dLo - reach && outlook.kg <= dHi + reach) kgs.push(outlook.kg);
-  let lo = Math.min(...kgs), hi = Math.max(...kgs);
+  const dLo = Math.min(...all), dHi = Math.max(...all), reach = Math.max(fromKg(1), dHi - dLo) * 0.6;
+  if (outlook && outlook.goal >= dLo - reach && outlook.goal <= dHi + reach) all.push(outlook.goal);
+  let lo = Math.min(...all), hi = Math.max(...all);
   const step = [0.2, 0.5, 1, 2, 5, 10].find(s => (hi - lo) / s <= 3) || 20;
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   if (hi - lo < step * 2) hi = lo + step * 2;
-  const goalOn = outlook && outlook.kg >= lo && outlook.kg <= hi; // rounding may take it in too
+  const goalOn = outlook && outlook.goal >= lo && outlook.goal <= hi; // rounding may take it in too
   const x = d => L + (daysFrom(first, d) / spanDays) * (W - L - R);
-  const y = kg => T + (1 - (kg - lo) / (hi - lo)) * (H - T - B);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const ticks = [];
   for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
   const label = v => (step < 1 ? v.toFixed(1) : String(Math.round(v)));
   const short = d => parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Weight from ${kg1(ws[0].kg)} kg on ${fullDate(first)} to ${kg1(ws[ws.length - 1].kg)} kg on ${fullDate(ws[ws.length - 1].day)}`)}">
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Weight from ${w1(ws[0].weight)} ${unit} on ${fullDate(first)} to ${w1(ws[ws.length - 1].weight)} ${unit} on ${fullDate(ws[ws.length - 1].day)}`)}">
       ${ticks.map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${label(v)}</text>`).join('')}
       <text x="${L}" y="${H - 5}">${esc(short(first))}</text>
       <text x="${W - R}" y="${H - 5}" text-anchor="end">${esc(short(end))}</text>
-      ${goalOn ? `<line class="goal-line" x1="${L}" x2="${W - R}" y1="${y(outlook.kg).toFixed(1)}" y2="${y(outlook.kg).toFixed(1)}"/>
-      <text class="goal-label" x="${L + 4}" y="${(y(outlook.kg) - 5).toFixed(1)}">goal</text>` : ''}
-      ${outlook && !goalOn ? `<text class="goal-label" x="${L + 4}" y="${outlook.kg < lo ? H - B - 6 : T + 12}">${outlook.kg < lo ? '↓' : '↑'} goal ${esc(g1(outlook.kg))} kg</text>` : ''}
-      ${proj ? `<line class="projection" x1="${x(proj.from).toFixed(1)}" y1="${y(proj.fit(proj.from)).toFixed(1)}" x2="${x(projEnd).toFixed(1)}" y2="${y(projKg(projEnd)).toFixed(1)}"/>` : ''}
+      ${goalOn ? `<line class="goal-line" x1="${L}" x2="${W - R}" y1="${y(outlook.goal).toFixed(1)}" y2="${y(outlook.goal).toFixed(1)}"/>
+      <text class="goal-label" x="${L + 4}" y="${(y(outlook.goal) - 5).toFixed(1)}">goal</text>` : ''}
+      ${outlook && !goalOn ? `<text class="goal-label" x="${L + 4}" y="${outlook.goal < lo ? H - B - 6 : T + 12}">${outlook.goal < lo ? '↓' : '↑'} goal ${esc(g1(outlook.goal))} ${unit}</text>` : ''}
+      ${proj ? `<line class="projection" x1="${x(proj.from).toFixed(1)}" y1="${y(proj.fit(proj.from)).toFixed(1)}" x2="${x(projEnd).toFixed(1)}" y2="${y(projAt(projEnd)).toFixed(1)}"/>` : ''}
       <line class="hover-line" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>
-      <polyline class="trend" points="${trend.map(p => `${x(p.day).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ')}"/>
-      ${ws.map((w, i) => `<circle class="dot" data-i="${i}" cx="${x(w.day).toFixed(1)}" cy="${y(w.kg).toFixed(1)}" r="4"/>`).join('')}
+      <polyline class="trend" points="${trend.map(p => `${x(p.day).toFixed(1)},${y(p.weight).toFixed(1)}`).join(' ')}"/>
+      ${ws.map((w, i) => `<circle class="dot" data-i="${i}" cx="${x(w.day).toFixed(1)}" cy="${y(w.weight).toFixed(1)}" r="4"/>`).join('')}
     </svg>`;
   const svg = box.querySelector('svg');
   const line = svg.querySelector('.hover-line');
@@ -1533,7 +1578,7 @@ function drawWeightChart(card, ws, outlook) {
       const d = at > projEnd ? projEnd : at;
       line.setAttribute('x1', x(d)); line.setAttribute('x2', x(d)); line.setAttribute('visibility', 'visible');
       dots.forEach(dot => dot.classList.remove('on'));
-      readout.textContent = `${fullDate(d)}: about ${kg1(projKg(d))} kg at this pace`;
+      readout.textContent = `${fullDate(d)}: about ${w1(projAt(d))} ${unit} at this pace`;
       return;
     }
     let best = 0;
@@ -1541,7 +1586,7 @@ function drawWeightChart(card, ws, outlook) {
     const bx = x(ws[best].day);
     line.setAttribute('x1', bx); line.setAttribute('x2', bx); line.setAttribute('visibility', 'visible');
     dots.forEach((d, i) => d.classList.toggle('on', i === best));
-    readout.textContent = `${fullDate(ws[best].day)}: ${kg1(ws[best].kg)} kg · trend ${kg1(trend[best].kg)} kg`;
+    readout.textContent = `${fullDate(ws[best].day)}: ${w1(ws[best].weight)} ${unit} · trend ${w1(trend[best].weight)} ${unit}`;
   };
   const hide = () => {
     line.setAttribute('visibility', 'hidden');
@@ -1562,12 +1607,13 @@ async function renderHistory(seq) {
     api('GET', `goal?day=${t}`),
   ]);
   if (seq !== routeSeq) return;
-  const outlook = goalOutlook(weights, goal ? goal.weight : null);
+  const ws = weights.map(w => ({ day: w.day, weight: fromKg(w.kg) }));
+  const outlook = goalOutlook(ws, goal && goal.weight != null ? fromKg(goal.weight) : null);
   view.innerHTML = `<header class="pagehead"><h1>History</h1></header>
-    ${weightCard(weights, outlook)}
+    ${weightCard(ws, outlook)}
     <section class="weeks"></section>
     <button class="more" type="button" hidden>Show older weeks</button>`;
-  drawWeightChart(view.querySelector('.wcard'), weights, outlook);
+  drawWeightChart(view.querySelector('.wcard'), ws, outlook);
   const list = view.querySelector('.weeks');
   const more = view.querySelector('.more');
   const add = page => {
@@ -1598,6 +1644,17 @@ function aboutBlock() { // at the bottom of the Goal page
     </section>`;
 }
 
+function unitsBlock() {
+  return `<section class="card units">
+      <h2 id="units-label">Units</h2>
+      <div class="seg" role="radiogroup" aria-labelledby="units-label">
+        <button type="button" role="radio" data-v="metric">Metric <small>kg, g, ml</small></button>
+        <button type="button" role="radio" data-v="imperial">Imperial <small>lb, oz, fl oz</small></button>
+      </div>
+      <p class="note">For your weight and amounts of food, on all your devices. Entries keep the unit they were logged in.</p>
+    </section>`;
+}
+
 function renderGoal(goal) {
   const v = k => (goal ? (k === 'kcal' ? String(goal.kcal) : inputVal(goal[k])) : '');
   const unitField = (id, label, unit, value) => `<label class="field"><span>${label}</span>
@@ -1608,11 +1665,12 @@ function renderGoal(goal) {
       ${unitField('g-kcal', 'Calories', 'kcal', v('kcal'))}
       <div class="grams">${MACROS.map(([k, label]) => unitField(`g-${k}`, `${label} <br>(optional)`, 'g', v(k))).join('')}</div>
       <p class="macro-sum" aria-live="polite"></p>
-      ${unitField('g-weight', 'Goal weight (optional)', 'kg', goal && goal.weight != null ? g1(goal.weight) : '')}
+      ${unitField('g-weight', 'Goal weight (optional)', bodyUnit(), goal && goal.weight != null ? g1(fromKg(goal.weight)) : '')}
       <p class="form-error" role="alert" hidden></p>
       <button class="primary" type="submit">Save goal</button>
       <p class="note">A new goal applies from today. Past days keep the goal they had, and days before your first goal show that one. The weight chart in History shows your goal weight and when the trend should reach it.</p>
     </form>
+    ${unitsBlock()}
     ${aboutBlock()}`;
   if (config.login) {
     view.querySelector('.signout').onclick = () => signOut(false);
@@ -1620,6 +1678,22 @@ function renderGoal(goal) {
   }
   const f = view.querySelector('form');
   const inp = k => f.querySelector(`#g-${k}`);
+  let goalKg = goal ? goal.weight : null; // what the goal weight field shows, unrounded
+  const seg = view.querySelector('.units .seg');
+  setSeg(seg, imperial() ? 'imperial' : 'metric');
+  seg.addEventListener('click', async ev => { // saved at once; the form above keeps what is typed in it
+    const b = ev.target.closest('button[data-v]');
+    if (!b || b.getAttribute('aria-checked') === 'true') return;
+    let units;
+    try { ({ units } = await api('PUT', 'settings', { units: b.dataset.v })); } catch (e) { toast(e.message); return; }
+    const typed = parseNum(inp('weight').value);
+    if (typed > 0) goalKg = typedKg(typed, goalKg);
+    config.units = units;
+    if (typed > 0) inp('weight').value = g1(fromKg(goalKg));
+    inp('weight').parentElement.querySelector('.unit').textContent = bodyUnit();
+    err.hidden = true;
+    setSeg(seg, units);
+  });
   const sum = f.querySelector('.macro-sum');
   const err = f.querySelector('.form-error');
   const update = () => {
@@ -1652,14 +1726,14 @@ function renderGoal(goal) {
       }
       body[k] = val ?? 0;
     }
-    const kg = parseNum(inp('weight').value); // blank = no goal weight
-    if (kg !== null && !(kg >= 20 && kg <= 400)) {
-      err.textContent = 'Enter a goal weight in kg (20 to 400), or leave it empty.';
+    const weight = parseNum(inp('weight').value); // blank = no goal weight
+    if (weight !== null && !weightOk(weight)) {
+      err.textContent = `Enter a goal weight ${rangeHint()}, or leave it empty.`;
       err.hidden = false;
       inp('weight').focus();
       return;
     }
-    body.weight = kg;
+    body.weight = weight === null ? null : typedKg(weight, goalKg);
     const btn = f.querySelector('.primary');
     btn.disabled = true;
     try {
@@ -1682,8 +1756,14 @@ for (const a of document.querySelectorAll('.tabs a')) {
 }
 window.addEventListener('hashchange', route);
 // Coming back to the page (phone unlocked, app switched): show fresh data, and the new
-// "today" after midnight. Not on the Goal tab, where it would wipe what you're typing.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !sheetState && !copyState && parseRoute().view !== 'goal') route();
+// "today" after midnight, in the units chosen meanwhile on another device. Not on the Goal tab,
+// where it would wipe what you're typing.
+const canRefresh = () => document.visibilityState === 'visible' && !sheetState && !copyState && parseRoute().view !== 'goal';
+document.addEventListener('visibilitychange', async () => {
+  if (!canRefresh()) return;
+  const now = await api('GET', 'config').catch(() => config);
+  if (!canRefresh()) return; // a form was opened meanwhile: its units must not change under it
+  config = now;
+  route();
 });
 loadConfig().then(() => config.signed_in || signIn()).then(route);

@@ -317,7 +317,7 @@ class ApiTest(unittest.TestCase):
             ({**base, "amount": 0}, "amount must be above 0"),
             ({**base, "amount": "abc"}, "amount must be a number"),
             ({**base, "amount": 10001}, "between"),
-            ({**base, "amount": 50, "unit": "kg"}, "unit must be one of g, ml, pc, tsp"),
+            ({**base, "amount": 50, "unit": "kg"}, "unit must be one of g, ml, oz, fl oz, pc, tsp"),
             ({**base, "amount": 50, "unit": ["g"]}, "unit must be one of"),
             ({**base, "basis": "per"}, "needs an amount"),
             ({**base, "basis": "per100", "amount": 5}, "basis must be total or per"),
@@ -389,9 +389,9 @@ class ApiTest(unittest.TestCase):
 
     def test_goal_weight(self):
         status, data, _ = self.req("PUT", "/api/goal", {
-            "from": "2026-12-05", "kcal": 2100, "protein": 130, "weight": "71,96"})
-        self.assertEqual((status, data["goal"]["weight"]), (200, 72.0))
-        self.assertEqual(self.req("GET", "/api/day/2026-12-08")[1]["goal"]["weight"], 72.0)
+            "from": "2026-12-05", "kcal": 2100, "protein": 130, "weight": "71,964"})
+        self.assertEqual((status, data["goal"]["weight"]), (200, 71.96))
+        self.assertEqual(self.req("GET", "/api/day/2026-12-08")[1]["goal"]["weight"], 71.96)
         # a goal weight goes with that goal: older goals keep theirs (none here)
         self.req("PUT", "/api/goal", {"from": "2026-12-01", "kcal": 2200})
         self.assertIsNone(self.req("GET", "/api/goal?day=2026-12-03")[1]["goal"]["weight"])
@@ -764,13 +764,13 @@ class ApiTest(unittest.TestCase):
         _, day, _ = self.req("GET", "/api/day/2026-11-16")
         self.assertEqual((day["weight"], day["weight_before"]), (None, None))
 
-        status, data, _ = self.req("PUT", "/api/weight/2026-11-14", {"kg": "75,46"})
-        self.assertEqual((status, data), (200, {"weight": {"day": "2026-11-14", "kg": 75.5}}))
+        status, data, _ = self.req("PUT", "/api/weight/2026-11-14", {"kg": "75,464"})
+        self.assertEqual((status, data), (200, {"weight": {"day": "2026-11-14", "kg": 75.46}}))
         self.req("PUT", "/api/weight/2026-11-16", {"kg": 75.1})
         self.req("PUT", "/api/weight/2026-11-16", {"kg": 74.9})  # a second weigh-in replaces it
         _, day, _ = self.req("GET", "/api/day/2026-11-16")
         self.assertEqual(day["weight"], {"day": "2026-11-16", "kg": 74.9})
-        self.assertEqual(day["weight_before"], {"day": "2026-11-14", "kg": 75.5})
+        self.assertEqual(day["weight_before"], {"day": "2026-11-14", "kg": 75.46})
         _, day, _ = self.req("GET", "/api/day/2026-11-20")
         self.assertEqual((day["weight"], day["weight_before"]["kg"]), (None, 74.9))
 
@@ -778,7 +778,7 @@ class ApiTest(unittest.TestCase):
         _, data, _ = self.req("GET", "/api/weights?from=2026-11-10")
         self.assertEqual([w["day"] for w in data["weights"]], ["2026-11-14", "2026-11-16"])
         _, data, _ = self.req("GET", "/api/weights?to=2026-11-14")
-        self.assertEqual([w["kg"] for w in data["weights"]], [77, 75.5])
+        self.assertEqual([w["kg"] for w in data["weights"]], [77, 75.46])
         self.assertEqual(len(self.req("GET", "/api/weights")[1]["weights"]), 3)
 
         status, data, _ = self.req("DELETE", "/api/weight/2026-11-16")
@@ -793,6 +793,16 @@ class ApiTest(unittest.TestCase):
                          "weight must be between 20 and 400")
         self.assertEqual(self.req("PUT", "/api/weight/2026-13-01", {"kg": 72})[0], 400)
         self.assertEqual(self.req("GET", "/api/weights?from=yesterday")[0], 400)
+
+    def test_pounds_come_back(self):
+        # every 0.1 lb the page takes is the same again after a trip through the database
+        conn = server.connect()
+        self.addCleanup(conn.close)
+        conn.execute("BEGIN")
+        for tenths in range(450, 8801):
+            kg = server.set_weight(conn, "2026-11-14", {"kg": tenths / 10 * 0.45359237})["kg"]
+            self.assertEqual(round(kg / 0.45359237, 1), tenths / 10)
+        conn.execute("ROLLBACK")
 
     def test_weeks(self):
         self.req("PUT", "/api/goal", {"from": "2026-11-01", "kcal": 2000, "protein": 110})
@@ -874,13 +884,40 @@ class ApiTest(unittest.TestCase):
         status, data, _ = self.req("GET", "/api/config")
         self.assertEqual((status, data), (200, {
             "version": server.VERSION, "repo": server.REPO_URL, "login": False,
-            "signed_in": True, "photos": True}))
+            "signed_in": True, "photos": True, "units": "metric"}))
         saved = server.VISION_URL
         try:
             server.VISION_URL = ""
             self.assertFalse(self.req("GET", "/api/config")[1]["photos"])
         finally:
             server.VISION_URL = saved
+
+    def test_units(self):
+        def units():
+            return self.req("GET", "/api/config")[1]["units"]
+        for choice in ("imperial", "metric", "imperial"):
+            self.assertEqual(self.req("PUT", "/api/settings", {"units": choice})[:2], (200, {"units": choice}))
+            self.assertEqual(units(), choice)
+        for bad in [{}, {"units": None}, {"units": "stone"}, {"units": ["metric"]}, {"session_secret": "x"}]:
+            status, data, _ = self.req("PUT", "/api/settings", bad)
+            self.assertEqual((status, data["error"]), (400, "units must be metric or imperial"), bad)
+        self.assertEqual(units(), "imperial")
+        self.assertEqual(self.req("GET", "/api/settings")[0], 405)
+        self.set("PASSWORD", "hunter2")
+        self.assertIsNone(units())  # nobody is signed in
+
+    def test_ounces(self):
+        # values "per" are for one ounce, which weighs the same whatever the food
+        status, entry, _ = self.req("POST", "/api/entries", {
+            "day": "2026-11-14", "name": "Chicken", "amount": 4, "unit": "oz", "per": {"kcal": 46.8, "protein": 8.8}})
+        self.assertEqual((status, entry["unit"], round(entry["kcal"], 1), entry["per"]["kcal"]), (201, "oz", 187.2, 46.8))
+        _, entry, _ = self.req("POST", "/api/entries", {
+            "day": "2026-11-14", "name": "Milk", "amount": 8, "unit": "fl oz", "kcal": 118.4})
+        self.assertEqual((entry["basis"], entry["per"]["kcal"]), ("total", 14.8))
+        product = {"name": "Oats", "per": {"kcal": 372}, "portions": {"oz": 28.3}}
+        status, data, _ = self.req("PUT", f"/api/barcode/{fake_off.JELLIES}", product)
+        self.assertEqual((status, data["error"]),
+                         (400, "portions are for pc, tsp, tbsp, cup, slice, serving"))
 
     def test_host_names(self):
         ok = ["localhost:8091", "myserver:8091", "kcal.example.net:8091",

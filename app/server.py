@@ -40,9 +40,12 @@ Dates are YYYY-MM-DD in the phone's local time; the server never decides what "t
   GET    /api/goal?day=<date>   {goal}: the goal in effect that day, or null
   PUT    /api/goal              {from, kcal, protein, fat, carbs, weight} -> {goal}: the goal from
                                 that date on; weight = a goal weight in kg, or null/blank for none
-  GET    /api/config            {version, repo, login, signed_in, photos}: what the page needs to
-                                know before anything else. login = a password is set; photos = photo
-                                reading is set up (the page hides the photo button without it)
+  GET    /api/config            {version, repo, login, signed_in, photos, units}: what the page needs
+                                to know before anything else. login = a password is set; photos =
+                                photo reading is set up (the page hides the photo button without
+                                it); units = "metric" or "imperial", or null while signed out
+  PUT    /api/settings          {units} -> {units}: which units the page shows and asks for.
+                                It changes nothing stored: weights here are always in kg
   POST   /api/login             {password} -> {signed_in: true} and a session cookie
   POST   /api/logout            {} -> {signed_in: false} and the cookie is gone
   POST   /api/logout/everywhere {} -> the same, and every session on any device has ended
@@ -53,10 +56,10 @@ With a password set (KCAL_PASSWORD), every /api/ call but config, login and logo
 session cookie, else 401. /healthz and the page's own files hold no data and stay open.
 
 Entry body: {day, name, amount, unit, ...values[, created_at]}. amount (optional) is how much was
-eaten, in one of UNITS: a weight or volume (g, ml) or a count (pc, tsp, tbsp, cup, slice,
-serving). The values come in one of two forms:
+eaten, in one of UNITS: a weight or volume (g, ml, oz, fl oz) or a count (pc, tsp, tbsp, cup,
+slice, serving). The values come in one of two forms:
   kcal, protein, fat, carbs           for the whole portion (basis "total")
-  per: {kcal, protein, fat, carbs}    per 100 g/ml, or per 1 of a count unit (one egg, one tbsp);
+  per: {kcal, protein, fat, carbs}    per 100 g/ml, or per 1 of any other unit (one egg, one oz);
                                       needs an amount (basis "per")
 An entry always stores and returns the whole-portion numbers (unrounded, so per values survive
 a round trip), plus amount, unit, basis (how it was typed in) and per, worked out from the
@@ -195,10 +198,12 @@ NUTRIENTS = ("kcal", *MACROS)
 LIMITS = {"kcal": 20000, "protein": 2000, "fat": 2000, "carbs": 2000}  # one entry, whole portion
 PER100_LIMITS = {"kcal": 1000, "protein": 100, "fat": 100, "carbs": 100}  # per 100 g/ml
 AMOUNT_LIMIT = 10000
-# Unit -> the amount "per" values are given for: 100 for weights and volumes (label values),
-# 1 for counts. One of a count unit can be a whole meal (1 serving), so it gets LIMITS.
-UNITS = {"g": 100, "ml": 100, "pc": 1, "tsp": 1, "tbsp": 1, "cup": 1, "slice": 1, "serving": 1}
-COUNT_UNITS = tuple(u for u, ref in UNITS.items() if ref == 1)
+# Unit -> the amount "per" values are given for: 100 for g and ml (label values), 1 for ounces and
+# counts. One of a count unit can be a whole meal (1 serving), so it gets LIMITS.
+UNITS = {"g": 100, "ml": 100, "oz": 1, "fl oz": 1,
+         "pc": 1, "tsp": 1, "tbsp": 1, "cup": 1, "slice": 1, "serving": 1}
+COUNT_UNITS = ("pc", "tsp", "tbsp", "cup", "slice", "serving")  # what one weighs depends on the food
+UNIT_SYSTEMS = ("metric", "imperial")  # what the page shows; the first is the default
 PORTION_LIMIT = 5000  # g or ml in one piece, cup, serving...
 BASES = ("total", "per")
 VALUE_KEYS = ("amount", "unit", "basis", "per", *NUTRIENTS)
@@ -292,6 +297,7 @@ CREATE TABLE IF NOT EXISTS settings (
     key        TEXT PRIMARY KEY,       -- 'session_secret': random, signs the login cookies;
     value      TEXT NOT NULL           -- never leaves the server
                                        -- 'usda_foods': the file they came from (its SHA-256)
+                                       -- 'units': one of UNIT_SYSTEMS, once chosen
 );
 """
 # Changes since version 1, for databases made before them. A (table, column, type) triple is an
@@ -1053,7 +1059,8 @@ def weeks(conn, today, before, limit):
     start, end; days: per-day totals, entries, goal and weight (kg or null), newest first;
     avg: mean kcal/protein/fat/carbs of its finished days, or null; logged: how many days that
     is; goal: the mean goal of those days, or null; weight: {avg, n, change} over its weigh-ins
-    (change = kg since the previous week with weigh-ins, or null), or null.
+    (change = kg since the previous week with weigh-ins, or null), or null. Those two keep three
+    decimals: rounded to 0.1 kg here, they could be off by 0.2 when the page shows them in lb.
 
     A finished day has entries and is before today (the phone's date, when given): today is
     still going, and days with nothing logged aren't counted as 0 kcal."""
@@ -1096,8 +1103,8 @@ def weeks(conn, today, before, limit):
         if s in weight_avg:
             avg, n = weight_avg[s]
             i = older.index(s)
-            change = round(avg - weight_avg[older[i - 1]][0], 1) if i else None
-            weight = {"avg": round(avg, 1), "n": n, "change": change}
+            change = round(avg - weight_avg[older[i - 1]][0], 3) if i else None
+            weight = {"avg": round(avg, 3), "n": n, "change": change}
         out.append({
             "start": s,
             "end": (dt.date.fromisoformat(s) + dt.timedelta(days=6)).isoformat(),
@@ -1110,8 +1117,14 @@ def weeks(conn, today, before, limit):
     return {"weeks": out, "more": len(shown) > limit}
 
 
+def parse_kg(value, field):
+    """A body weight. Two decimals, so that one typed in lb comes back the same: 180.4 lb is
+    81.83 kg, and 81.8 kg would be 180.3 lb."""
+    return parse_num(value, field, True, WEIGHT_MAX, places=2, low=WEIGHT_MIN)
+
+
 def set_weight(conn, day, body):
-    kg = parse_num(body.get("kg"), "weight", True, WEIGHT_MAX, low=WEIGHT_MIN)
+    kg = parse_kg(body.get("kg"), "weight")
     row = conn.execute(
         "INSERT INTO weights (day, kg, updated_at) VALUES (?, ?, ?) ON CONFLICT (day) "
         "DO UPDATE SET kg = excluded.kg, updated_at = excluded.updated_at RETURNING day, kg",
@@ -1137,10 +1150,7 @@ def set_goal(conn, body):
     if goal["kcal"] < 1:
         raise ApiError(400, "kcal goal must be above 0")
     weight = body.get("weight")
-    goal["weight"] = (
-        None if is_blank(weight)
-        else parse_num(weight, "goal weight", True, WEIGHT_MAX, low=WEIGHT_MIN)
-    )
+    goal["weight"] = None if is_blank(weight) else parse_kg(weight, "goal weight")
     conn.execute(
         "INSERT INTO goals (effective_from, kcal, protein, fat, carbs, weight) "
         "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (effective_from) DO UPDATE SET "
@@ -1149,6 +1159,19 @@ def set_goal(conn, body):
         (start, goal["kcal"], goal["protein"], goal["fat"], goal["carbs"], goal["weight"]),
     )
     return {"effective_from": start, **goal}
+
+
+def load_units(conn):
+    row = conn.execute("SELECT value FROM settings WHERE key = 'units'").fetchone()
+    return row["value"] if row else UNIT_SYSTEMS[0]
+
+
+def set_units(conn, body):
+    units = body.get("units")
+    if units not in UNIT_SYSTEMS:
+        raise ApiError(400, f"units must be {' or '.join(UNIT_SYSTEMS)}")
+    conn.execute("INSERT OR REPLACE INTO settings VALUES ('units', ?)", (units,))
+    return {"units": units}
 
 
 # --- Open Food Facts --------------------------------------------------------------------
@@ -1452,7 +1475,11 @@ def api(conn, method, path, query, body, session=True):
     if path == "/api/config":
         if method == "GET":
             return 200, {"version": VERSION, "repo": REPO_URL, "login": bool(PASSWORD),
-                         "signed_in": session, "photos": photos_on()}
+                         "signed_in": session, "photos": photos_on(),
+                         "units": load_units(conn) if session else None}
+    elif path == "/api/settings":
+        if method == "PUT":
+            return 200, set_units(conn, body)
     elif path in ("/api/login", "/api/logout", "/api/logout/everywhere"):
         pass  # POST: Handler.dispatch does these, as they set the cookie
     elif m := re.fullmatch(r"/api/day/([^/]+)", path):
