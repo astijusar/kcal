@@ -4,7 +4,6 @@ A small calorie tracker for one person, made for the phone. It keeps a log of yo
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/day-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/day-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/clip-dark.webp">
     <img src="docs/clip-light.webp" width="300" alt="Logging a food: tap +, type yog, tap Greek yogurt, tap Add. The day goes from 814 to 996 kcal. Then History, with the weight chart.">
