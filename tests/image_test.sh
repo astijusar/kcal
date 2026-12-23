@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the image and tests it the way people run it: from a folder with only docker-compose.yml
 # and .env, with its hardening, on a new volume. Checks the password setting, the health check, a
-# food search, backup, restore, and a data folder that isn't writable. Removes everything it made.
+# food search, backup, restore, the README's override file, and a data folder that isn't writable.
+# Removes everything it made.
 #   tests/image_test.sh [port]
 set -euo pipefail
 unset KCAL_PASSWORD ANTHROPIC_API_KEY LOCAL_VISION_URL VISION_MODEL OFF_LANG ALLOW_HOSTS ALLOW_NETS  # they'd win over .env
@@ -84,6 +85,14 @@ sign_in "$password" >/dev/null  # a new server: the old sign-in doesn't count th
 same "$(day)" "$before" "restore on a new volume"
 compose up -d --wait --force-recreate 2>/dev/null
 same "$(day)" "$before" "the log survives a new container"
+
+# The README's docker-compose.override.yml for a model of your own, as Compose reads it.
+mkdir "$tmp/own-model"
+cp docker-compose.yml "$tmp/.env" "$tmp/own-model"
+sed -n '/^   ```yaml$/,/^   ```$/{/```/d;s/^   //p;}' README.md > "$tmp/own-model/docker-compose.override.yml"
+config=$(cd "$tmp/own-model" && docker compose config --format json | tr -d ' \n')
+grep -q '"LOCAL_VISION_URL":"http://ollama:11434"' <<< "$config"; ok "the README's override sets the model's address"
+grep -q '"depends_on":{"kcal":' <<< "$config"; ok "kcal starts before the model, so it runs without it"
 
 # A folder that belongs to someone else, as when Docker makes it.
 mkdir -m 0555 "$tmp/data"
