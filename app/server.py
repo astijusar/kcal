@@ -119,7 +119,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import local_vision
 import vision
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 REPO_URL = "https://github.com/astijusar/kcal"
 
 PORT = int(os.environ.get("PORT", "8091"))
