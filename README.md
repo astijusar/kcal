@@ -150,7 +150,7 @@ Put these in `.env`, one per line, with the value in single quotes. Then run `do
 |---|---|---|
 | `KCAL_PASSWORD` | none, you must choose | The password. `KCAL_PASSWORD=` with nothing after it means no login: everyone who can reach kcal can read and change your log, and use your Anthropic credit if you set a key. |
 | `ANTHROPIC_API_KEY` | empty | A key that switches on [photo reading](#photos). Without it or your own model, the page has no photo button. |
-| `LOCAL_VISION_URL` | empty | The address of [your own model](#with-your-own-model), such as `http://ollama:11434`. It then reads the photos instead of Claude, even if a key is set. |
+| `LOCAL_VISION_URL` | empty | The address of [your own model](#with-your-own-model), such as `http://ollama:11434`. It then reads the photos instead of Claude, even if a key is set. A `docker-compose.yml` from version 1.0 [doesn't pass it on](#with-your-own-model). |
 | `VISION_MODEL` | `claude-opus-5-6` | The Claude model that reads photos. `claude-haiku-5-5` is much cheaper. With `LOCAL_VISION_URL`, the name of your own model, which has no default. |
 | `OFF_LANG` | `en` | The language of scanned products' names, where Open Food Facts has one. Two letters, such as `de`. |
 | `ALLOW_HOSTS` | see [Staying safe](#staying-safe) | The names kcal answers to, with commas between them, such as `kcal.example.com`. |
@@ -219,6 +219,7 @@ To set it up with Ollama in Docker:
      ollama:
        image: ollama/ollama
        restart: unless-stopped
+       depends_on: [kcal]  # so kcal runs even if the graphics card can't be used
        volumes:
          - ollama:/root/.ollama
        # No "ports:" here: Ollama has no password, and kcal reaches it without them.
@@ -245,7 +246,7 @@ Good to know:
 - **Ollama on another computer:** use its address, such as `http://192.168.1.20:11434`, and leave out the `ollama` and `volumes` parts above. Ollama must [listen on the network](https://docs.ollama.com/faq), and then everyone in that network can use it. `localhost` doesn't work, because inside Docker it means the kcal container itself.
 - **On a Mac,** Docker can't use the graphics chip. Install the Ollama app instead and use `http://host.docker.internal:11434`.
 - **Speed:** on a 16 GB graphics card, a photo took about 4 seconds, and a few more when the model wasn't loaded yet. Without a graphics card it can take minutes, and kcal gives up after almost 3.
-- **In `.env`:** the two settings can also go there, if your `docker-compose.yml` has a line for `LOCAL_VISION_URL`. The one from version 1.0 doesn't.
+- **In `.env`:** the two settings can also go there, if your `docker-compose.yml` has a line for `LOCAL_VISION_URL`. The one from version 1.0 doesn't, so there the address does nothing, and with an API key photos still go to Anthropic. Use the file above, or add this line under `environment:`: `LOCAL_VISION_URL: "${LOCAL_VISION_URL:-}"`.
 - **Where photos go:** to the address you set, and nowhere else. If you want them to stay at home, don't pick one of Ollama's `cloud` models, because those run on Ollama's servers.
 - **Other programs:** llama.cpp and others have the same kind of API (OpenAI's chat completions with a JSON schema), but only Ollama is tested, with version 0.40.25. Use at least 0.31.2, because older ones could ignore the form of the answer that kcal asks for.
 
@@ -277,7 +278,7 @@ Run these in the folder with `docker-compose.yml`.
 docker compose pull && docker compose up -d
 ```
 
-This gets the newest 1.x version. The [release notes](https://github.com/astijusar/kcal/releases) say what is new.
+This gets the newest 1.x version. Your `docker-compose.yml` and `.env` can stay as they are. The [release notes](https://github.com/astijusar/kcal/releases) say what is new, and whether a new setting needs a line in `docker-compose.yml`.
 
 **Back up**, while kcal runs:
 
