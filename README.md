@@ -319,9 +319,9 @@ To go back, put `kcal:1` there again. The best time is right after a release. At
 - Amounts are in g or ml, or in pieces, teaspoons, tablespoons, cups, slices or servings. With imperial units, also in ounces and fluid ounces (the American ones).
 - Type the values for the whole portion, or per 100 g as on a label, or per piece. The page works out the total as you type. `12,5` and `12.5` both work.
 - Every entry keeps its own numbers. Changing a food later never changes a past day.
-- **CSV export.** While signed in, open `GET /api/export.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` (for example `/api/export.csv?from=2026-11-01&to=2026-11-30`) to download every entry in that range, both days included, oldest first, as a CSV file.
 - The search ignores capitals and accents: "creme" finds "Crème". A food you logged before comes back with its last values and scales to a new amount.
 - Copy from another day: entries you added together show up as one group, so a usual lunch is one tap.
+- **CSV export**, for a spreadsheet. In a browser, open your kcal address with `/api/export.csv?from=2026-11-01&to=2026-11-30` after it. The file has every entry from the first day to the last, oldest first. It is not a backup: goals and weights are not in it, and kcal can't read it back.
 
 **Barcodes**
 

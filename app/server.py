@@ -1149,6 +1149,12 @@ def weights_between(conn, start, end):
     return [dict(r) for r in rows]
 
 
+def csv_name(name):
+    """A name as a CSV cell. Spreadsheets run a cell that starts with one of these as a formula, and
+    a name can come from Open Food Facts, which anyone can edit. The ' in front makes it text."""
+    return "'" + name if name.startswith(("=", "+", "-", "@")) else name
+
+
 def export_csv(conn, start, end):
     """The entries from start to end, both days included, oldest first, as CSV text."""
     cols = ENTRY_COLS.split(", ")
@@ -1160,7 +1166,10 @@ def export_csv(conn, start, end):
         "ORDER BY day, created_at, id",
         (start, end),
     ):
-        writer.writerow([row[c] for c in cols])
+        # Per values have one decimal and amounts two, so five hold a total per 100 g exactly. The
+        # rest is float noise: 15.884099999999998 for 15.8841.
+        cells = {**row, "name": csv_name(row["name"]), **{k: round(row[k], 5) for k in NUTRIENTS}}
+        writer.writerow([cells[c] for c in cols])
     return out.getvalue()
 
 
@@ -1863,8 +1872,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     status, payload = api(
                         conn, self.command, url.path, parse_qs(url.query), body, session)
-                    if isinstance(payload, str):  # /api/export.csv: a CSV download, not JSON
-                        return self.send_csv(payload, status)
             finally:
                 conn.close()
         except ApiError as e:
@@ -1872,6 +1879,8 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error as e:
             self.log_message("database error: %s", e)
             return self.send_json({"error": "database error"}, 500)
+        if isinstance(payload, str):  # /api/export.csv: a CSV download, not JSON
+            return self.send_csv(payload, status)
         self.send_json(payload, status, cookies)
 
     def client(self):
@@ -1924,7 +1933,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_csv(self, body, code=200):
-        data = body.encode("utf-8")
+        data = body.encode("utf-8-sig")  # without the mark in front, Excel garbles accents
         self.send_response(code)
         self.send_header("Content-Type", "text/csv; charset=utf-8")
         self.send_header("Content-Disposition", 'attachment; filename="kcal-export.csv"')
