@@ -232,9 +232,14 @@ main {
 .macro-sum.off { color: var(--over); }
 .note { margin: 0; font-size: 13px; color: var(--muted); }
 .error { color: var(--danger); text-align: center; margin: 36px 16px 12px; }
-.units { margin-top: 14px; }
-.units h2 { margin: 0 0 10px; font-size: 17px; }
-.units .note { margin-top: 10px; }
+.units, .export { margin-top: 14px; }
+.units h2, .export h2 { margin: 0 0 10px; font-size: 17px; }
+.units .note, .export .note { margin-top: 10px; }
+/* side by side only where a whole date fits */
+.export .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.export input { min-height: 51px; padding: 12px 10px; } /* min-height: an empty one is flat on an iPhone */
+.export .download { width: 100%; padding: 12px; border-radius: 12px; background: var(--track); color: var(--accent); font-weight: 600; }
+.export .download:disabled { opacity: .6; }
 .about { margin: 28px 4px 0; font-size: 13px; color: var(--muted); }
 .about h2 { margin: 0 0 6px; font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
 .about p { margin: 0 0 6px; }

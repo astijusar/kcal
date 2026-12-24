@@ -735,26 +735,24 @@ class ApiTest(unittest.TestCase):
         self.assertEqual([row["name"] for row in rows],
                          ["First", 'Chicken, "wrap"', "Middle", "Last"])  # both days included
         self.assertEqual(rows[0], {
-            "id": rows[0]["id"], "day": "2026-11-09", "name": "First",
+            "day": "2026-11-09", "name": "First",
             "kcal": "100", "protein": "10.0", "fat": "5.0", "carbs": "20.0",
-            "amount": "200.0", "unit": "g", "basis": "total",
-            "created_at": "2026-11-09T08:00:00.000Z",
+            "amount": "200.0", "unit": "g", "created_at": "2026-11-09T08:00:00.000Z",
         })
         self.assertEqual((rows[-1]["day"], rows[-1]["kcal"]), ("2026-11-11", "300"))
 
         _, payload, _ = self.req(
             "GET", "/api/export.csv?from=2026-11-09&to=2026-11-09")
         self.assertEqual(payload.decode("utf-8-sig").splitlines(),
-                         ["id,day,name,kcal,protein,fat,carbs,amount,unit,basis,created_at",
-                          f"{rows[0]['id']},2026-11-09,First,100,10.0,5.0,20.0,200.0,g,total,"
-                          "2026-11-09T08:00:00.000Z",
-                          f'{rows[1]["id"]},2026-11-09,"Chicken, ""wrap""",540,38.0,21.0,48.0,,,'
-                          "total,2026-11-09T09:00:00.000Z"])
+                         ["day,name,kcal,protein,fat,carbs,amount,unit,created_at",
+                          "2026-11-09,First,100,10.0,5.0,20.0,200.0,g,2026-11-09T08:00:00.000Z",
+                          '2026-11-09,"Chicken, ""wrap""",540,38.0,21.0,48.0,,,'
+                          "2026-11-09T09:00:00.000Z"])
         # an empty range still has the header, and only GET is allowed
         _, payload, _ = self.req(
             "GET", "/api/export.csv?from=2026-12-01&to=2026-12-02")
         self.assertEqual(payload.decode("utf-8-sig").splitlines(),
-                         ["id,day,name,kcal,protein,fat,carbs,amount,unit,basis,created_at"])
+                         ["day,name,kcal,protein,fat,carbs,amount,unit,created_at"])
         self.assertEqual(self.req("POST", "/api/export.csv", {})[0], 405)
 
         for path in ["/api/export.csv?from=2026-02-30&to=2026-11-11",
@@ -778,7 +776,7 @@ class ApiTest(unittest.TestCase):
         # accents: Excel takes a file without the mark in front for another encoding
         self.add("2026-11-09", "Varškė", 100)
         _, payload, r = self.req("GET", day)
-        self.assertTrue(payload.startswith(b"\xef\xbb\xbfid,day,"), payload)
+        self.assertTrue(payload.startswith(b"\xef\xbb\xbfday,name,"), payload)
         self.assertEqual(int(r.getheader("Content-Length")), len(payload))
 
         # a name can't be a formula; only the file has the ', not the log

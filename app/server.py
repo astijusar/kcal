@@ -38,8 +38,8 @@ Dates are YYYY-MM-DD in the phone's local time; the server never decides what "t
   PUT    /api/weight/<date>     {kg} -> {weight}: that day's weigh-in (one a day)
   DELETE /api/weight/<date>     -> {weight}: the removed weigh-in
   GET    /api/weights?from=<date>&to=<date>   {weights: [{day, kg}]}, oldest first
-  GET    /api/export.csv?from=<date>&to=<date>   a CSV file of every entry from the first day
-                                 to the last, both days included, oldest first; a download, not JSON
+  GET    /api/export.csv?from=<date>&to=<date>   a CSV file (EXPORT_COLS) of every entry from the
+                                first day to the last, both included, oldest first; not JSON
   GET    /api/goal?day=<date>   {goal}: the goal in effect that day, or null
   PUT    /api/goal              {from, kcal, protein, fat, carbs, weight} -> {goal}: the goal from
                                 that date on; weight = a goal weight in kg, or null/blank for none
@@ -215,6 +215,8 @@ PORTION_LIMIT = 5000  # g or ml in one piece, cup, serving...
 BASES = ("total", "per")
 VALUE_KEYS = ("amount", "unit", "basis", "per", *NUTRIENTS)
 ENTRY_COLS = "id, day, name, kcal, protein, fat, carbs, amount, unit, basis, created_at"
+# The CSV file's columns. Spreadsheets count on them: add new ones at the end, and keep these.
+EXPORT_COLS = ("day", "name", *NUTRIENTS, "amount", "unit", "created_at")
 FOOD_COLS = "id, source, barcode, name, brand, unit, kcal, protein, fat, carbs, portions"
 SCHEMA_VERSION = 6
 WEIGHT_MIN, WEIGHT_MAX = 20, 400  # kg; anything outside is a typo
@@ -1157,19 +1159,18 @@ def csv_name(name):
 
 def export_csv(conn, start, end):
     """The entries from start to end, both days included, oldest first, as CSV text."""
-    cols = ENTRY_COLS.split(", ")
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(cols)
+    writer.writerow(EXPORT_COLS)
     for row in conn.execute(
-        f"SELECT {ENTRY_COLS} FROM entries WHERE day >= ? AND day <= ? "
+        f"SELECT {', '.join(EXPORT_COLS)} FROM entries WHERE day >= ? AND day <= ? "
         "ORDER BY day, created_at, id",
         (start, end),
     ):
         # Per values have one decimal and amounts two, so five hold a total per 100 g exactly. The
         # rest is float noise: 15.884099999999998 for 15.8841.
         cells = {**row, "name": csv_name(row["name"]), **{k: round(row[k], 5) for k in NUTRIENTS}}
-        writer.writerow([cells[c] for c in cols])
+        writer.writerow([cells[c] for c in EXPORT_COLS])
     return out.getvalue()
 
 

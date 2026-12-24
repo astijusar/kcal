@@ -101,6 +101,14 @@ const check = (ok, what) => { log(ok ? 'PASS' : 'FAIL', what); if (!ok) failures
   check(/kcal \d+\.\d+\.\d+ · Source code/.test(about) && about.includes('Product data © Open Food Facts contributors, under the Open Database License.') && about.includes('Generic foods from USDA FoodData Central.'), 'About: ' + about);
   const links = await page.locator('.about a').evaluateAll(l => l.map(a => a.href).join(' '));
   check(/^https:\S+ https:\/\/world\.openfoodfacts\.org\/$/.test(links), 'About links: ' + links);
+  // the session ends before an export
+  await ctx.clearCookies();
+  await page.click('.download'); await settle();
+  check(await asked(), 'exporting with an ended session asks again');
+  await page.fill('#si-password', PASSWORD);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.press('#si-password', 'Enter')]);
+  check(file.suggestedFilename() === 'kcal-export.csv', 'and the file comes after signing in');
+  await settle();
   await page.locator('.signout').scrollIntoViewIfNeeded();
   await shot('04-about');
   await page.click('.signout'); await page.waitForTimeout(700);
