@@ -1,5 +1,6 @@
 """API tests: run `python3 -m unittest discover -s tests` from the repository root."""
 import contextlib
+import csv
 import http.client
 import io
 import ipaddress
@@ -710,6 +711,96 @@ class ApiTest(unittest.TestCase):
         }])
         self.assertFalse(page["more"])
         self.assertEqual(self.req("GET", "/api/history?limit=x")[0], 400)
+
+    # --- export --------------------------------------------------------------------------
+
+    def test_export_csv(self):
+        t = "2026-11-{:02d}T{}:00.000Z".format
+        self.add("2026-11-08", "Outside", 999, created_at=t(8, "07:00"))
+        self.add("2026-11-09", "First", 100, 10, 5, 20, amount=200,
+                 created_at=t(9, "08:00"))
+        self.add("2026-11-09", 'Chicken, "wrap"', 540, 38, 21, 48,
+                 created_at=t(9, "09:00"))
+        self.add("2026-11-10", "Middle", 250, created_at=t(10, "12:00"))
+        self.add("2026-11-11", "Last", 300, created_at=t(11, "18:00"))
+        self.add("2026-11-12", "Outside", 999, created_at=t(12, "07:00"))
+
+        status, payload, r = self.req(
+            "GET", "/api/export.csv?from=2026-11-09&to=2026-11-11")
+        self.assertEqual(status, 200)
+        self.assertEqual(r.getheader("Content-Type"), "text/csv; charset=utf-8")
+        self.assertIn('attachment; filename="kcal-export.csv"',
+                      r.getheader("Content-Disposition"))
+        rows = list(csv.DictReader(io.StringIO(payload.decode("utf-8-sig"))))
+        self.assertEqual([row["name"] for row in rows],
+                         ["First", 'Chicken, "wrap"', "Middle", "Last"])  # both days included
+        self.assertEqual(rows[0], {
+            "day": "2026-11-09", "name": "First",
+            "kcal": "100", "protein": "10.0", "fat": "5.0", "carbs": "20.0",
+            "amount": "200.0", "unit": "g", "created_at": "2026-11-09T08:00:00.000Z",
+        })
+        self.assertEqual((rows[-1]["day"], rows[-1]["kcal"]), ("2026-11-11", "300"))
+
+        _, payload, _ = self.req(
+            "GET", "/api/export.csv?from=2026-11-09&to=2026-11-09")
+        self.assertEqual(payload.decode("utf-8-sig").splitlines(),
+                         ["day,name,kcal,protein,fat,carbs,amount,unit,created_at",
+                          "2026-11-09,First,100,10.0,5.0,20.0,200.0,g,2026-11-09T08:00:00.000Z",
+                          '2026-11-09,"Chicken, ""wrap""",540,38.0,21.0,48.0,,,'
+                          "2026-11-09T09:00:00.000Z"])
+        # an empty range still has the header, and only GET is allowed
+        _, payload, _ = self.req(
+            "GET", "/api/export.csv?from=2026-12-01&to=2026-12-02")
+        self.assertEqual(payload.decode("utf-8-sig").splitlines(),
+                         ["day,name,kcal,protein,fat,carbs,amount,unit,created_at"])
+        self.assertEqual(self.req("POST", "/api/export.csv", {})[0], 405)
+
+        for path in ["/api/export.csv?from=2026-02-30&to=2026-11-11",
+                     "/api/export.csv?from=2026-11-09&to=yesterday",
+                     "/api/export.csv?from=2026-11-11&to=2026-11-09",
+                     "/api/export.csv?to=2026-11-11",
+                     "/api/export.csv?from=2026-11-09",
+                     "/api/export.csv"]:
+            self.assertEqual(self.req("GET", path)[0], 400, path)
+
+        self.set("PASSWORD", "hunter2")
+        self.assertEqual(self.req("GET",
+                                  "/api/export.csv?from=2026-11-09&to=2026-11-11")[0], 401)
+        cookie = {"Cookie": self.sign_in("hunter2")}
+        status, payload, _ = self.req(
+            "GET", "/api/export.csv?from=2026-11-09&to=2026-11-11", headers=cookie)
+        self.assertEqual((status, len(payload.decode("utf-8-sig").splitlines())), (200, 5))
+
+    def test_export_csv_in_a_spreadsheet(self):
+        day = "/api/export.csv?from=2026-11-09&to=2026-11-09"
+        # accents: Excel takes a file without the mark in front for another encoding
+        self.add("2026-11-09", "Varškė", 100)
+        _, payload, r = self.req("GET", day)
+        self.assertTrue(payload.startswith(b"\xef\xbb\xbfday,name,"), payload)
+        self.assertEqual(int(r.getheader("Content-Length")), len(payload))
+
+        # a name can't be a formula; only the file has the ', not the log
+        names = ['=HYPERLINK("http://example.com","Milk")', "+1", "-5% fat milk", "@SUM(1)"]
+        for name in names:
+            self.add("2026-11-09", name, 1)
+        self.add("2026-11-09", "", 1)
+        self.add("2026-11-09", "Milk = 2-3 @ +1", 1)
+
+        # totals worked out from per values: every digit that counts, and no float noise
+        status, milk, _ = self.req("POST", "/api/entries", {
+            "day": "2026-11-09", "name": "Milk", "amount": 33.33, "unit": "ml",
+            "per": {"kcal": 47.7, "protein": 3.3, "fat": 1.7, "carbs": 4.9},
+        })
+        self.assertEqual(status, 201, milk)
+
+        _, payload, _ = self.req("GET", day)
+        rows = list(csv.DictReader(io.StringIO(payload.decode("utf-8-sig"))))
+        self.assertEqual([row["name"] for row in rows],
+                         ["Varškė", *("'" + n for n in names), "", "Milk = 2-3 @ +1", "Milk"])
+        self.assertEqual([rows[-1][k] for k in ("kcal", "protein", "fat", "carbs", "amount")],
+                         ["15.89841", "1.09989", "0.56661", "1.63317", "33.33"])
+        _, view, _ = self.req("GET", "/api/day/2026-11-09")
+        self.assertEqual([e["name"] for e in view["entries"]][1:5], names)
 
     # --- copying entries ----------------------------------------------------------------
 

@@ -121,6 +121,7 @@ async function api(method, path, body) {
   let r;
   try { r = await fetch(`/api/${path}`, opt); } catch { throw new Error("Can't reach the kcal server. Check your connection."); }
   if (r.status === 401 && path !== 'login') { await signIn(); return api(method, path, body); }
+  if (r.ok && r.headers.get('Content-Type')?.startsWith('text/csv')) return r.blob(); // the export
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error ? data.error[0].toUpperCase() + data.error.slice(1) + '.' : `Server error (${r.status})`);
   return data;
@@ -1658,6 +1659,62 @@ function unitsBlock() {
     </section>`;
 }
 
+function exportBlock() {
+  const field = (id, label, day) => `<label class="field"><span>${label}</span>
+      <input id="${id}" type="date" value="${day}"></label>`;
+  return `<form class="card export" novalidate>
+      <h2>Export</h2>
+      <div class="dates">${field('x-from', 'From', addDays(today(), -29))}${field('x-to', 'To', today())}</div>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="download" type="submit">Download CSV</button>
+      <p class="note">Every entry from the first day to the last, for a spreadsheet. This is not a backup: your goals and weights are not in it.</p>
+    </form>`;
+}
+
+async function saveFile(blob, name) {
+  // In a home-screen app on an iPhone or iPad (only those have navigator.standalone), a download
+  // opens a screen that has no way back: https://bugs.webkit.org/show_bug.cgi?id=290847. The share
+  // sheet can save the file too, but browsers offer it only over https.
+  if (navigator.standalone) {
+    const files = [new File([blob], name, { type: 'text/csv' })];
+    if (!navigator.canShare?.({ files })) throw new Error("The home-screen app can't save files without https. Open kcal in Safari instead.");
+    try { await navigator.share({ files }); } catch (e) {
+      if (e.name === 'NotAllowedError') throw new Error('That took too long. Tap Download CSV again.'); // the tap has to be recent
+      if (e.name !== 'AbortError') throw e; // AbortError: closed without saving
+    }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+function wireExport(f) {
+  const err = f.querySelector('.form-error');
+  const btn = f.querySelector('.download');
+  f.addEventListener('input', () => { err.hidden = true; });
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    err.hidden = true;
+    btn.disabled = true;
+    try {
+      const [from, to] = ['#x-from', '#x-to'].map(id => f.querySelector(id).value);
+      if (!from || !to) throw new Error('Pick the first and the last day.');
+      if (from > to) throw new Error('The first day must not be after the last.');
+      const csv = await api('GET', `export.csv?from=${from}&to=${to}`);
+      if (!(await csv.text()).trim().includes('\n')) throw new Error('Nothing is logged on those days.'); // only the column names
+      await saveFile(csv, 'kcal-export.csv');
+    } catch (e) {
+      err.textContent = e.message;
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
 function renderGoal(goal) {
   const v = k => (goal ? (k === 'kcal' ? String(goal.kcal) : inputVal(goal[k])) : '');
   const unitField = (id, label, unit, value) => `<label class="field"><span>${label}</span>
@@ -1674,7 +1731,9 @@ function renderGoal(goal) {
       <p class="note">A new goal applies from today. Past days keep the goal they had, and days before your first goal show that one. The weight chart in History shows your goal weight and when the trend should reach it.</p>
     </form>
     ${unitsBlock()}
+    ${exportBlock()}
     ${aboutBlock()}`;
+  wireExport(view.querySelector('.export'));
   if (config.login) {
     view.querySelector('.signout').onclick = () => signOut(false);
     view.querySelector('.signout-all').onclick = () => signOut(true);

@@ -321,6 +321,7 @@ To go back, put `kcal:1` there again. The best time is right after a release. At
 - Every entry keeps its own numbers. Changing a food later never changes a past day.
 - The search ignores capitals and accents: "creme" finds "Crème". A food you logged before comes back with its last values and scales to a new amount.
 - Copy from another day: entries you added together show up as one group, so a usual lunch is one tap.
+- **CSV export**, for a spreadsheet: on the Goal page, pick the first and the last day. The file has every entry from those days, oldest first, with its day, name, calories, protein, fat, carbs, amount and unit. `created_at` is when you added it, in UTC. It is not a backup: goals and weights are not in it, and kcal can't read it back. In the home-screen app on an iPhone, the export needs [HTTPS](#https).
 
 **Barcodes**
 

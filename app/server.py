@@ -38,6 +38,8 @@ Dates are YYYY-MM-DD in the phone's local time; the server never decides what "t
   PUT    /api/weight/<date>     {kg} -> {weight}: that day's weigh-in (one a day)
   DELETE /api/weight/<date>     -> {weight}: the removed weigh-in
   GET    /api/weights?from=<date>&to=<date>   {weights: [{day, kg}]}, oldest first
+  GET    /api/export.csv?from=<date>&to=<date>   a CSV file (EXPORT_COLS) of every entry from the
+                                first day to the last, both included, oldest first; not JSON
   GET    /api/goal?day=<date>   {goal}: the goal in effect that day, or null
   PUT    /api/goal              {from, kcal, protein, fat, carbs, weight} -> {goal}: the goal from
                                 that date on; weight = a goal weight in kg, or null/blank for none
@@ -85,6 +87,7 @@ and 'usda' (USDA SR Legacy generic foods, from usda_foods.json.gz; see load_usda
 import bisect
 import collections
 import contextlib
+import csv
 import datetime as dt
 import errno
 import functools
@@ -212,6 +215,8 @@ PORTION_LIMIT = 5000  # g or ml in one piece, cup, serving...
 BASES = ("total", "per")
 VALUE_KEYS = ("amount", "unit", "basis", "per", *NUTRIENTS)
 ENTRY_COLS = "id, day, name, kcal, protein, fat, carbs, amount, unit, basis, created_at"
+# The CSV file's columns. Spreadsheets count on them: add new ones at the end, and keep these.
+EXPORT_COLS = ("day", "name", *NUTRIENTS, "amount", "unit", "created_at")
 FOOD_COLS = "id, source, barcode, name, brand, unit, kcal, protein, fat, carbs, portions"
 SCHEMA_VERSION = 6
 WEIGHT_MIN, WEIGHT_MAX = 20, 400  # kg; anything outside is a typo
@@ -1146,6 +1151,29 @@ def weights_between(conn, start, end):
     return [dict(r) for r in rows]
 
 
+def csv_name(name):
+    """A name as a CSV cell. Spreadsheets run a cell that starts with one of these as a formula, and
+    a name can come from Open Food Facts, which anyone can edit. The ' in front makes it text."""
+    return "'" + name if name.startswith(("=", "+", "-", "@")) else name
+
+
+def export_csv(conn, start, end):
+    """The entries from start to end, both days included, oldest first, as CSV text."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(EXPORT_COLS)
+    for row in conn.execute(
+        f"SELECT {', '.join(EXPORT_COLS)} FROM entries WHERE day >= ? AND day <= ? "
+        "ORDER BY day, created_at, id",
+        (start, end),
+    ):
+        # Per values have one decimal and amounts two, so five hold a total per 100 g exactly. The
+        # rest is float noise: 15.884099999999998 for 15.8841.
+        cells = {**row, "name": csv_name(row["name"]), **{k: round(row[k], 5) for k in NUTRIENTS}}
+        writer.writerow([cells[c] for c in EXPORT_COLS])
+    return out.getvalue()
+
+
 def set_goal(conn, body):
     start = parse_day(body.get("from"), "from")
     goal = {
@@ -1565,6 +1593,12 @@ def api(conn, method, path, query, body, session=True):
                 conn, parse_day(start, "from") if start else None,
                 parse_day(end, "to") if end else None,
             )}
+    elif path == "/api/export.csv":
+        if method == "GET":
+            start, end = parse_day(arg("from"), "from"), parse_day(arg("to"), "to")
+            if start > end:
+                raise ApiError(400, "from must be on or before to")
+            return 200, export_csv(conn, start, end)  # the one non-JSON answer
     elif path == "/api/goal":
         if method == "GET":
             return 200, {"goal": goal_for(load_goals(conn), parse_day(arg("day")))}
@@ -1846,6 +1880,8 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error as e:
             self.log_message("database error: %s", e)
             return self.send_json({"error": "database error"}, 500)
+        if isinstance(payload, str):  # /api/export.csv: a CSV download, not JSON
+            return self.send_csv(payload, status)
         self.send_json(payload, status, cookies)
 
     def client(self):
@@ -1896,6 +1932,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
+
+    def send_csv(self, body, code=200):
+        data = body.encode("utf-8-sig")  # without the mark in front, Excel garbles accents
+        self.send_response(code)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="kcal-export.csv"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
     def healthz(self):
         try:
