@@ -34,6 +34,10 @@ require('./browser')(async ({ BASE, browser, page, check, api, isoDaysAgo, ean, 
   await page.locator('.units').scrollIntoViewIfNeeded(); await shot('50-units');
   await page.click('.units [data-v=metric]'); await settle();
   check((await field('#g-weight')) === '75', 'and back: 75 kg, not 74.98');
+  await page.fill('#g-weight', '75.25'); await page.click('.units [data-v=imperial]'); await settle();
+  check((await field('#g-weight')) === '165.9', '75.25 kg is 165.9 lb: one decimal in lb');
+  await page.click('.units [data-v=metric]'); await settle();
+  check((await field('#g-weight')) === '75.25', 'and back: 75.25 kg');
   await page.click('.units [data-v=imperial]'); await settle();
   await page.fill('#g-weight', '900'); await page.click('.goal .primary'); await settle();
   check((await text('.goal .form-error')) === 'Enter a goal weight in lb (45 to 880), or leave it empty.', 'the limits are in lb too');
@@ -52,6 +56,10 @@ require('./browser')(async ({ BASE, browser, page, check, api, isoDaysAgo, ean, 
   check((await page.getAttribute('#w-weight', 'placeholder')) === '181.0' && (await text('.weight-form .unit')) === 'lb', 'the last weigh-in is the placeholder: 181.0 lb');
   await page.fill('#w-weight', '40'); await page.click('.wsave'); await settle();
   check((await text('.weight-form .form-error')) === 'Enter your weight in lb (45 to 880).', '40 lb is refused');
+  await page.fill('#w-weight', '180.3'); await page.click('.wsave'); await settle();
+  check((await stored()) === 81.78 && (await text('.weight-row .wval')) === '180.3 lb', '180.3 lb stays 180.3, though the 81.78 kg stored are 180.29 lb');
+  await page.click('.weight-row');
+  check((await field('#w-weight')) === '180.3', 'in its field too');
   await page.fill('#w-weight', '180.4'); await page.click('.wsave'); await settle();
   check((await text('.weight-row .wval')) === '180.4 lb' && (await text('.weight-row .wchange')) === '−0.6 lb since yesterday', 'today: 180.4 lb, −0.6 lb since yesterday');
   check((await stored()) === 81.83, 'stored as 81.83 kg');
@@ -138,11 +146,11 @@ require('./browser')(async ({ BASE, browser, page, check, api, isoDaysAgo, ean, 
 
   // ---- back to metric ----
   await units('metric');
-  check((await field('#g-weight')) === '79.4', 'the goal weight in kg: 79.4');
+  check((await field('#g-weight')) === '79.38', 'the goal weight in kg: 79.38');
   await page.click('.goal .primary'); await settle();
   check((await goalKg()) === 79.38, 'saving the goal without touching the weight keeps it exactly');
   await tab('day');
-  check((await text('.weight-row .wval')) === '81.8 kg', 'the weight is in kg again');
+  check((await text('.weight-row .wval')) === '81.83 kg', 'the weight is in kg again');
   await page.click('.weight-row'); await page.click('.wsave'); await settle();
   check((await stored()) === 81.83, 'saving it unchanged keeps it exactly too');
   check((await page.locator('.entry:has-text("Chicken") .emacros').innerText()).startsWith('4 oz'), 'an entry logged in oz still says 4 oz');
@@ -155,7 +163,7 @@ require('./browser')(async ({ BASE, browser, page, check, api, isoDaysAgo, ean, 
 
   // ---- a page left open picks up a change made on another device when you come back to it ----
   await api('PUT', '/api/settings', { units: 'imperial' });
-  check((await text('.weight-row .wval')) === '81.8 kg', 'changed elsewhere: the open page still shows kg');
+  check((await text('.weight-row .wval')) === '81.83 kg', 'changed elsewhere: the open page still shows kg');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await settle();
   check((await text('.weight-row .wval')) === '180.4 lb', 'back on the page: lb');
   await units('metric');

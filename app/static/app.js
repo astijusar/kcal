@@ -55,7 +55,7 @@ const g0 = n => nf.format(Math.round(n));
 const g1 = n => String(Math.round(n * 10) / 10);
 const g2 = n => String(Math.round(n * 100) / 100); // amounts: "0.25 cup"
 const inputVal = n => (n ? g1(n) : '');
-const w1 = n => (Math.round(n * 10) / 10).toFixed(1); // body weights: always "67.0"
+const w1 = n => (Math.round(n * 10) / 10).toFixed(1); // averages and trends of body weights: always "67.0"
 const signed = n => { // "+0.4", "−1.2", "±0"
   const r = Math.round(n * 10) / 10;
   return r === 0 ? '±0' : `${r > 0 ? '+' : '−'}${g1(Math.abs(r))}`;
@@ -93,12 +93,17 @@ const WEIGHT_RANGE = { kg: [20, 400], lb: [45, 880] }; // the server takes 20 to
 const imperial = () => config.units === 'imperial';
 const bodyUnit = () => (imperial() ? 'lb' : 'kg');
 const fromKg = kg => (imperial() ? kg / LB : kg);
-const weightText = kg => `${w1(fromKg(kg))} ${bodyUnit()}`;
+// A weight someone typed, n in the unit shown. In kg it keeps a second decimal if it has one: "82.85",
+// but "82.9" and "67.0". In lb it has one decimal: the server's two decimals of a kg can't bring back
+// a second one. A goal weight looks the same, but without the ".0".
+const weighIn = n => (imperial() ? w1(n) : (Math.round(n * 100) / 100).toFixed(2).replace(/0$/, ''));
+const goalWeight = n => (imperial() ? g1(n) : g2(n));
+const weightText = kg => `${weighIn(fromKg(kg))} ${bodyUnit()}`;
 const weightOk = n => n >= WEIGHT_RANGE[bodyUnit()][0] && n <= WEIGHT_RANGE[bodyUnit()][1];
 const rangeHint = () => `in ${bodyUnit()} (${WEIGHT_RANGE[bodyUnit()].join(' to ')})`;
 // The kg of a weight typed in a field that showed was (kg, or null). A number nobody changed is
 // still exactly that weight, so saving a form again in the other unit doesn't move it.
-const typedKg = (n, was) => (was != null && w1(n) === w1(fromKg(was)) ? was : Number(w1(n)) * (imperial() ? LB : 1));
+const typedKg = (n, was) => (was != null && weighIn(n) === weighIn(fromKg(was)) ? was : Number(weighIn(n)) * (imperial() ? LB : 1));
 const foodUnit = u => (imperial() ? { g: 'oz', ml: 'fl oz' }[u] : u); // for a food per 100 g or ml
 
 // Last unit and basis used for a new entry, so per-100 g or per-piece logging stays one tap away.
@@ -346,7 +351,7 @@ function weightRow(data) {
   return `<button class="weight-row" type="button">
       <span class="wlabel">Weight</span>
       <span class="wchange">${esc(change)}</span>
-      ${w ? `<span class="wval"><b>${w1(fromKg(w.kg))}</b> ${bodyUnit()}</span>` : '<span class="wadd">Add</span>'}
+      ${w ? `<span class="wval"><b>${weighIn(fromKg(w.kg))}</b> ${bodyUnit()}</span>` : '<span class="wadd">Add</span>'}
     </button>`;
 }
 
@@ -356,7 +361,7 @@ function editWeight(data) {
   box.innerHTML = `<form class="weight-form" novalidate autocomplete="off">
       <label class="field"><span>${esc({ today: 'Weight today', yesterday: 'Weight yesterday' }[sinceText(data.day)] || `Weight on ${fullDate(data.day)}`)}</span>
         <span class="unit-wrap"><input id="w-weight" inputmode="decimal" enterkeyhint="done"
-          value="${w ? w1(fromKg(w.kg)) : ''}" placeholder="${b ? w1(fromKg(b.kg)) : ''}"><span class="unit">${bodyUnit()}</span></span></label>
+          value="${w ? weighIn(fromKg(w.kg)) : ''}" placeholder="${b ? weighIn(fromKg(b.kg)) : ''}"><span class="unit">${bodyUnit()}</span></span></label>
       <button class="wsave" type="submit">Save</button>
       <button class="icon-btn wcancel" type="button" aria-label="Cancel">${ICON.close}</button>
       <p class="form-error" role="alert" hidden></p>
@@ -1440,7 +1445,8 @@ function weekBlock(w) {
   const lines = [];
   if (a) lines.push(`${macroLine(a, g0)} · average of ${w.logged} ${w.logged === 1 ? 'day' : 'days'}${todayLogged ? ', not counting today' : ''}`);
   if (w.weight) {
-    lines.push(`Weight ${weightText(w.weight.avg)}${w.weight.n > 1 ? ' avg' : ''}${w.weight.change !== null ? ` · ${signed(fromKg(w.weight.change))} ${bodyUnit()} from the week before` : ''}`);
+    const { avg, n } = w.weight;
+    lines.push(`Weight ${n > 1 ? `${w1(fromKg(avg))} ${bodyUnit()} avg` : weightText(avg)}${w.weight.change !== null ? ` · ${signed(fromKg(w.weight.change))} ${bodyUnit()} from the week before` : ''}`);
   }
   return `<section class="week">
     <div class="week-head${a && g && a.kcal > g.kcal ? ' over' : ''}">
@@ -1482,7 +1488,7 @@ function goalOutlook(ws, goal) {
   const trend = weightTrend(ws);
   const gap = trend[trend.length - 1].weight - goal; // above the goal when > 0
   const out = { goal, eta: null, rate: null };
-  const head = `Goal ${g1(goal)} ${bodyUnit()}`, off = `${w1(Math.abs(gap))} ${bodyUnit()}`;
+  const head = `Goal ${goalWeight(goal)} ${bodyUnit()}`, off = `${w1(Math.abs(gap))} ${bodyUnit()}`;
   if (Math.abs(gap) < 0.05) return { ...out, text: `${head} · you're there` };
   const rate = weeklyRate(ws);
   if (!rate || gap * rate.perDay >= 0) {
@@ -1503,7 +1509,7 @@ function weightCard(ws, outlook) {
   }
   const last = ws[ws.length - 1];
   return `<section class="card wcard">
-    <div class="wc-head"><h2>Weight</h2><span class="wc-now"><b>${w1(last.weight)}</b> ${bodyUnit()} <small>${esc(sinceText(last.day))}</small></span></div>
+    <div class="wc-head"><h2>Weight</h2><span class="wc-now"><b>${weighIn(last.weight)}</b> ${bodyUnit()} <small>${esc(sinceText(last.day))}</small></span></div>
     ${ws.length > 1 ? '<div class="wchart"></div>' : ''}
     <p class="wc-readout" aria-live="polite"></p>
     <p class="wc-goal">${outlook ? esc(outlook.text) : '<a href="#/goal">Set a goal weight →</a>'}</p>
@@ -1559,13 +1565,13 @@ function drawWeightChart(card, ws, outlook) {
   for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
   const label = v => (step < 1 ? v.toFixed(1) : String(Math.round(v)));
   const short = d => parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Weight from ${w1(ws[0].weight)} ${unit} on ${fullDate(first)} to ${w1(ws[ws.length - 1].weight)} ${unit} on ${fullDate(ws[ws.length - 1].day)}`)}">
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Weight from ${weighIn(ws[0].weight)} ${unit} on ${fullDate(first)} to ${weighIn(ws[ws.length - 1].weight)} ${unit} on ${fullDate(ws[ws.length - 1].day)}`)}">
       ${ticks.map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${label(v)}</text>`).join('')}
       <text x="${L}" y="${H - 5}">${esc(short(first))}</text>
       <text x="${W - R}" y="${H - 5}" text-anchor="end">${esc(short(end))}</text>
       ${goalOn ? `<line class="goal-line" x1="${L}" x2="${W - R}" y1="${y(outlook.goal).toFixed(1)}" y2="${y(outlook.goal).toFixed(1)}"/>
       <text class="goal-label" x="${L + 4}" y="${(y(outlook.goal) - 5).toFixed(1)}">goal</text>` : ''}
-      ${outlook && !goalOn ? `<text class="goal-label" x="${L + 4}" y="${outlook.goal < lo ? H - B - 6 : T + 12}">${outlook.goal < lo ? '↓' : '↑'} goal ${esc(g1(outlook.goal))} ${unit}</text>` : ''}
+      ${outlook && !goalOn ? `<text class="goal-label" x="${L + 4}" y="${outlook.goal < lo ? H - B - 6 : T + 12}">${outlook.goal < lo ? '↓' : '↑'} goal ${esc(goalWeight(outlook.goal))} ${unit}</text>` : ''}
       ${proj ? `<line class="projection" x1="${x(proj.from).toFixed(1)}" y1="${y(proj.fit(proj.from)).toFixed(1)}" x2="${x(projEnd).toFixed(1)}" y2="${y(projAt(projEnd)).toFixed(1)}"/>` : ''}
       <line class="hover-line" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>
       <polyline class="trend" points="${trend.map(p => `${x(p.day).toFixed(1)},${y(p.weight).toFixed(1)}`).join(' ')}"/>
@@ -1590,7 +1596,7 @@ function drawWeightChart(card, ws, outlook) {
     const bx = x(ws[best].day);
     line.setAttribute('x1', bx); line.setAttribute('x2', bx); line.setAttribute('visibility', 'visible');
     dots.forEach((d, i) => d.classList.toggle('on', i === best));
-    readout.textContent = `${fullDate(ws[best].day)}: ${w1(ws[best].weight)} ${unit} · trend ${w1(trend[best].weight)} ${unit}`;
+    readout.textContent = `${fullDate(ws[best].day)}: ${weighIn(ws[best].weight)} ${unit} · trend ${w1(trend[best].weight)} ${unit}`;
   };
   const hide = () => {
     line.setAttribute('visibility', 'hidden');
@@ -1725,7 +1731,7 @@ function renderGoal(goal) {
       ${unitField('g-kcal', 'Calories', 'kcal', v('kcal'))}
       <div class="grams">${MACROS.map(([k, label]) => unitField(`g-${k}`, `${label} <br>(optional)`, 'g', v(k))).join('')}</div>
       <p class="macro-sum" aria-live="polite"></p>
-      ${unitField('g-weight', 'Goal weight (optional)', bodyUnit(), goal && goal.weight != null ? g1(fromKg(goal.weight)) : '')}
+      ${unitField('g-weight', 'Goal weight (optional)', bodyUnit(), goal && goal.weight != null ? goalWeight(fromKg(goal.weight)) : '')}
       <p class="form-error" role="alert" hidden></p>
       <button class="primary" type="submit">Save goal</button>
       <p class="note">A new goal applies from today. Past days keep the goal they had, and days before your first goal show that one. The weight chart in History shows your goal weight and when the trend should reach it.</p>
@@ -1751,7 +1757,7 @@ function renderGoal(goal) {
     const typed = parseNum(inp('weight').value);
     if (typed > 0) goalKg = typedKg(typed, goalKg);
     config.units = units;
-    if (typed > 0) inp('weight').value = g1(fromKg(goalKg));
+    if (typed > 0) inp('weight').value = goalWeight(fromKg(goalKg));
     inp('weight').parentElement.querySelector('.unit').textContent = bodyUnit();
     err.hidden = true;
     setSeg(seg, units);
