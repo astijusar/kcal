@@ -127,6 +127,44 @@ require('./browser')(async ({ BASE, page, check, api, isoDaysAgo, shot, text, sv
   check((await text('.wc-goal')) === 'Set a goal weight →' && !(await page.locator('.wchart .goal-line, .wchart .goal-label').count()), 'clearing the goal weight removes it');
   await saveGoalWeight('72');
 
+  // ---- two decimals: a weight in kg is saved and shown as typed; averages and trends keep one ----
+  const stored = async day => (await (await fetch(`${BASE}api/day/${day}`)).json());
+  const weigh = async kg => { await page.click('.weight-row'); await page.fill('#w-weight', kg); await page.click('.wsave'); await settle(); };
+  await api('PUT', `/api/weight/${yesterday}`, { kg: 75.15 });
+  await page.click('.tabs a[data-tab=day]'); await settle();
+  await weigh('74.45');
+  check((await text('.weight-row .wval')) === '74.45 kg' && (await stored(today)).weight.kg === 74.45, 'a weigh-in of 74.45 kg is shown and stored as 74.45');
+  await page.click('.weight-row');
+  check((await page.inputValue('#w-weight')) === '74.45' && (await page.getAttribute('#w-weight', 'placeholder')) === '75.15', 'its field shows both decimals, and so does the placeholder');
+  await page.click('.wcancel'); await settle();
+  await weigh('74,47');
+  check((await text('.weight-row .wval')) === '74.47 kg' && (await stored(today)).weight.kg === 74.47, 'a correction by 0.02 kg is saved');
+  check((await text('.weight-row .wchange')) === '−0.7 kg since yesterday', 'the change since yesterday keeps one decimal');
+  await saveGoalWeight('72.25');
+  check((await stored(today)).goal.weight === 72.25, 'a goal weight of 72.25 kg is stored as typed');
+  await page.click('.tabs a[data-tab=history]'); await settle();
+  check((await text('.wc-now')).startsWith('74.47 kg'), 'history: the latest weight has both decimals');
+  check((await text(`.hrow[href="#/day/${today}"] .hmacros`)).endsWith(' · 74.47 kg') && (await text(`.hrow[href="#/day/${yesterday}"] .hmacros`)).endsWith(' · 75.15 kg'), 'and so do the days');
+  check((await text(`.hrow[href="#/day/${isoDaysAgo(6)}"] .hmacros`)) === 'Weight 75.4 kg', 'a weigh-in with one decimal gets no extra 0');
+  check(/^Trend \d+\.\d kg · /.test(await text('.wc-readout')), 'the trend keeps one decimal: ' + await text('.wc-readout'));
+  check(/^Goal 72\.25 kg · \d+\.\d kg to go · /.test(await text('.wc-goal')) && (await svgText('.wchart .goal-label')) === '↓ goal 72.25 kg', 'the goal weight is shown as typed: ' + await text('.wc-goal'));
+  check(/ to 74\.47 kg on /.test(await page.getAttribute('.wchart svg', 'aria-label')), "the chart's description has both decimals");
+  const dot = await page.locator('.wchart .dot').last().boundingBox();
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  check(/: 74\.47 kg · trend \d+\.\d kg$/.test(await text('.wc-readout')), 'pointing at the chart: the weigh-in as typed, the trend with one decimal: ' + await text('.wc-readout'));
+  await shot('38-two-decimals');
+  await page.mouse.move(2, 2);
+  await page.click('.tabs a[data-tab=goal]'); await settle();
+  check((await page.inputValue('#g-weight')) === '72.25', 'the goal page shows 72.25 again');
+  // a week of its own, three weeks back: the week's line is the weigh-in itself until there are two
+  const oldWeek = (new Date().getDay() + 6) % 7 + 21;
+  for (const [n, kg, line] of [[oldWeek, 76.25, 'Weight 76.25 kg'], [oldWeek - 1, 76.6, 'Weight 76.4 kg avg']]) {
+    await api('PUT', `/api/weight/${isoDaysAgo(n)}`, { kg });
+    await page.click('.tabs a[data-tab=goal]'); await settle();
+    await page.click('.tabs a[data-tab=history]'); await settle();
+    check((await text('.week:last-child .wk-sub')) === line, `the week's line: ${line}`);
+  }
+
   // layout: no sideways scroll on any view
   for (const tab of ['day', 'history', 'goal']) {
     await page.click(`.tabs a[data-tab=${tab}]`); await settle();
